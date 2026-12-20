@@ -497,6 +497,7 @@
     ["Menu & reservations", [
       { k: "menu_notes", label: "Notes under the menu (one per line)", type: "textarea", rows: 3 },
       { k: "reservation_note", label: "Text next to the booking form", type: "textarea", rows: 2 },
+      { k: "reservation_url", label: "Third-party booking page link (optional — Cal.com, OpenTable, Resy…). When filled, Reserve buttons open it instead of the built-in form." },
     ]],
   ];
   VIEWS.settings = async (v) => {

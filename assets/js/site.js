@@ -10,6 +10,10 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (p) => (p === null || p === undefined || p === "" ? "" : "$" + (Number(p) % 1 ? Number(p).toFixed(2) : Number(p)));
   const lines = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest('a[href="#reserve"]');
+    if (a && window.__bookUrl) { e.preventDefault(); window.open(window.__bookUrl, "_blank", "noopener"); }
+  });
   const safeUrl = (u) => (/^(https?:|mailto:|tel:|#|\/|\.\/|assets\/)/i.test(String(u || "").trim()) ? String(u).trim() : "#");
 
   async function get(path) {
@@ -76,6 +80,19 @@
     $("#hours").textContent = S.hours; $("#hoursMini").textContent = S.hours;
     $("#price").textContent = S.price_range;
     $("#resNote").textContent = S.reservation_note;
+    // Optional third-party booking page (Cal.com, OpenTable, Resy, ...). When set, Reserve buttons open it.
+    const bookUrl = /^https:\/\//i.test(String(S.reservation_url || "").trim()) ? String(S.reservation_url).trim() : "";
+    const resForm = $("#resForm"), oldExt = $("#extBook");
+    if (oldExt) oldExt.remove();
+    if (resForm) resForm.hidden = false;
+    window.__bookUrl = bookUrl;
+    if (bookUrl && resForm) {
+      resForm.hidden = true;
+      const card = document.createElement("div");
+      card.className = "res-form reveal in"; card.id = "extBook";
+      card.innerHTML = '<h3 style="margin:0 0 8px">Book online</h3><p style="margin:0 0 18px">Pick a day and time on our booking page and you will get an email confirmation right away.</p><a class="btn btn-gold btn-block" target="_blank" rel="noopener" href="' + esc(bookUrl) + '">Open booking page</a><p class="form-msg" style="margin-top:12px">Prefer to call? ' + esc(S.phone) + '</p>';
+      resForm.after(card);
+    }
     $("#footAddr").innerHTML = `${esc(S.address)}<br>${esc(S.phone)}`;
     $("#map").src = "https://maps.google.com/maps?q=" + encodeURIComponent(S.name + ", " + S.address) + "&z=15&output=embed";
     $("#menuNotes").innerHTML = lines(S.menu_notes).map((n) => `<li>${esc(n)}</li>`).join("");
