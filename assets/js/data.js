@@ -37,6 +37,7 @@ window.SOLA_DEFAULT = {
     menu_notes:
       "An 18% gratuity may be added to parties of 6 or more.\nChildren's menu available.\nPlease tell us about any allergies.",
     reservation_url: "",
+    reservation_embed: false,
     reservation_note:
       "Reservations are confirmed by email or phone. For parties larger than 8, please call us.",
   },
