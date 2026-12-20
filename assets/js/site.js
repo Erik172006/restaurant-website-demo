@@ -84,11 +84,11 @@
     const bookUrl = /^https:\/\//i.test(String(S.reservation_url || "").trim()) ? String(S.reservation_url).trim() : "";
     const resForm = $("#resForm"), oldExt = $("#extBook");
     if (oldExt) oldExt.remove();
-    if (resForm) resForm.hidden = false;
+    if (resForm) { resForm.hidden = false; resForm.style.display = ""; }
     const embed = !!bookUrl && (S.reservation_embed === true || S.reservation_embed === "true");
     window.__bookUrl = embed ? "" : bookUrl; // embedded: Reserve buttons just scroll to the calendar
     if (bookUrl && resForm) {
-      resForm.hidden = true;
+      resForm.hidden = true; resForm.style.display = "none";
       const card = document.createElement("div");
       card.className = "res-form reveal in"; card.id = "extBook";
       if (embed) {

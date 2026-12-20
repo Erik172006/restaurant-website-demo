@@ -427,3 +427,6 @@ h2 em, h1 em { font-style: italic; color: var(--wine-2); font-weight: 500; }
   .btn { padding-left: 24px; padding-right: 24px; }
   .hero-ui { gap: 10px; }
 }
+
+/* make the hidden attribute always win */
+[hidden]{display:none!important}
