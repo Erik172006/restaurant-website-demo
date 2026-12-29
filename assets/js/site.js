@@ -92,9 +92,21 @@
       const card = document.createElement("div");
       card.className = "res-form reveal in"; card.id = "extBook";
       if (embed) {
-        const src = bookUrl + (bookUrl.includes("?") ? "&" : "?") + "embed=true&theme=light&layout=month_view";
+        let cal = null;
+        try { const u = new URL(bookUrl); if (/(^|\.)cal\.com$/i.test(u.hostname)) cal = u.pathname.replace(/^\/+|\/+$/g, ""); } catch (e) {}
         card.style.padding = "12px";
-        card.innerHTML = '<iframe title="Book a table" src="' + esc(src) + '" loading="lazy" style="width:100%;height:700px;border:0;border-radius:14px;background:#fff"></iframe><p class="form-msg" style="margin:10px 6px 4px">Calendar not loading? <a target="_blank" rel="noopener" href="' + esc(bookUrl) + '">Open the booking page</a> or call ' + esc(S.phone) + '.</p>';
+        const fallback = '<p class="form-msg" style="margin:10px 6px 4px">Calendar not loading? <a target="_blank" rel="noopener" href="' + esc(bookUrl) + '">Open the booking page</a> or call ' + esc(S.phone) + '.</p>';
+        if (cal) {
+          // Official Cal.com inline embed: lets us hide the event-details panel (host, duration, video, timezone)
+          card.innerHTML = '<div id="calEmbed" style="width:100%;min-height:560px;overflow:auto;border-radius:14px;background:#fff"></div>' + fallback;
+          (function (C, A, L) { let p = function (a, ar) { a.q.push(ar); }; let d = C.document; C.Cal = C.Cal || function () { let cal = C.Cal; let ar = arguments; if (!cal.loaded) { cal.ns = {}; cal.q = cal.q || []; d.head.appendChild(d.createElement("script")).src = A; cal.loaded = true; } if (ar[0] === L) { const api = function () { p(api, arguments); }; const namespace = ar[1]; api.q = api.q || []; if (typeof namespace === "string") { cal.ns[namespace] = cal.ns[namespace] || api; p(cal.ns[namespace], ar); p(cal, ["initNamespace", namespace]); } else p(cal, ar); return; } p(cal, ar); }; })(window, "https://app.cal.com/embed/embed.js", "init");
+          window.Cal("init", { origin: "https://cal.com" });
+          window.Cal("inline", { elementOrSelector: "#calEmbed", calLink: cal, layout: "month_view", config: { layout: "month_view", theme: "light" } });
+          window.Cal("ui", { theme: "light", hideEventTypeDetails: true, layout: "month_view" });
+        } else {
+          const src = bookUrl + (bookUrl.includes("?") ? "&" : "?") + "embed=true&theme=light&layout=month_view";
+          card.innerHTML = '<iframe title="Book a table" src="' + esc(src) + '" loading="lazy" style="width:100%;height:700px;border:0;border-radius:14px;background:#fff"></iframe>' + fallback;
+        }
       } else {
         card.innerHTML = '<h3 style="margin:0 0 8px">Book online</h3><p style="margin:0 0 18px">Pick a day and time on our booking page and you will get an email confirmation right away.</p><a class="btn btn-gold btn-block" target="_blank" rel="noopener" href="' + esc(bookUrl) + '">Open booking page</a><p class="form-msg" style="margin-top:12px">Prefer to call? ' + esc(S.phone) + '</p>';
       }
