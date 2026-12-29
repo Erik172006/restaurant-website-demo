@@ -176,3 +176,9 @@ code { background: #f3ece4; padding: 1px 6px; border-radius: 5px; font-size: .86
 .siteSw select option { color: #1d1613; }
 .siteBtns { display: flex; gap: 6px; margin-top: 8px; }
 .siteBtns .btn { flex: 1; background: transparent; color: #d8ccc0; border-color: rgba(255,255,255,.18); }
+
+/* new pages: guide card, waiting rows, filter tabs */
+.where{display:grid;gap:8px}.where div{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line,#e6e0d4)}.where div:last-child{border:0}
+.where b{min-width:190px}.where span{color:var(--muted,#6b6b6b)}
+.row-item.wait{background:#fff8ee;border-left:4px solid #e8a33d}
+.tabs2{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}

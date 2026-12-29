@@ -27,17 +27,23 @@
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
     team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a6 6 0 013.5 6"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+    chef: '<path d="M7 14a4 4 0 11.8-7.9A4 4 0 0116 6a4 4 0 011 8v6H7z"/><path d="M7 17h10"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8s-1-4-4-4a2 2 0 000 4M12 8s1-4 4-4a2 2 0 010 4"/>',
   };
   const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
   const PAGES = [
     { id: "dashboard", label: "Dashboard", icon: "home" },
     { id: "reservations", label: "Reservations", icon: "cal" },
+    { id: "requests", label: "Party & gift requests", icon: "gift" },
     { grp: "Website content" },
     { id: "menu", label: "Menu", icon: "menu" },
     { id: "slides", label: "Home slides", icon: "slides" },
     { id: "events", label: "Events", icon: "star" },
     { id: "gallery", label: "Gallery", icon: "img" },
+    { id: "crew", label: "Chef & team photos", icon: "chef" },
+    { id: "reviews", label: "Guest reviews", icon: "chat" },
     { grp: "Restaurant", manager: true },
     { id: "settings", label: "Restaurant info", icon: "cog", manager: true },
     { id: "subscribers", label: "Mailing list", icon: "mail", manager: true },
@@ -116,7 +122,7 @@
             ${isOwner() ? `<div class="siteBtns"><button class="btn sm" id="siteAdd">+ Add website</button><button class="btn sm" id="siteEdit">Edit</button></div>` : ""}</div></div>
           <nav id="nav">${PAGES.filter((p) => !p.manager || isManager()).map((p) => p.grp
             ? `<div class="grp">${p.grp}</div>`
-            : `<a data-p="${p.id}" href="#/${p.id}">${svg(p.icon)}<span>${p.label}</span>${p.id === "reservations" ? '<span class="badge" id="newBadge" hidden></span>' : ""}</a>`).join("")}</nav>
+            : `<a data-p="${p.id}" href="#/${p.id}">${svg(p.icon)}<span>${p.label}</span>${p.id === "reservations" ? '<span class="badge" id="newBadge" hidden></span>' : p.id === "requests" ? '<span class="badge" id="reqBadge" hidden></span>' : p.id === "reviews" ? '<span class="badge" id="revBadge" hidden></span>' : ""}</a>`).join("")}</nav>
           <div class="me">
             <b>${esc(me.full_name || me.email)}</b><span class="role ${me.role}">${me.role}</span>
             <div class="row"><a class="btn sm" href="${esc(curSite().url || "../")}" target="_blank" rel="noopener">View site ↗</a><button class="btn sm" id="logout">Log out</button></div>
@@ -168,6 +174,13 @@
     const { count } = await sel("reservations", "id", { count: "exact", head: true }).eq("status", "new");
     const b = $("#newBadge"); if (!b) return;
     b.hidden = !count; b.textContent = count || "";
+    // new website features (their tables may not exist yet on older databases)
+    for (const [tbl, col, val, id] of [["inquiries", "status", "new", "reqBadge"], ["reviews", "approved", false, "revBadge"]]) {
+      try {
+        const r = await sel(tbl, "id", { count: "exact", head: true }).eq(col, val);
+        const el = $("#" + id); if (el && !r.error) { el.hidden = !r.count; el.textContent = r.count || ""; }
+      } catch (e) {}
+    }
   }
 
   function route() {
@@ -297,12 +310,20 @@
         <div class="kpi"><div class="n">${items.count ?? 0}</div><div class="l">Dishes on the menu</div></div>
         <div class="kpi"><div class="n">${subs.count ?? "—"}</div><div class="l">Mailing list subscribers</div></div>
       </div>
+      <div class="card guide"><h2>Where do I change…?</h2><div class="where">
+        <div><b>Home page</b><span>Photos &amp; headlines → <a href="#/slides">Home slides</a> · Welcome text → <a href="#/settings">Restaurant info</a></span></div>
+        <div><b>Menu page</b><span><a href="#/menu">Menu</a> (dishes, prices, photos, sold out)</span></div>
+        <div><b>About us page</b><span>Story &amp; numbers → <a href="#/settings">Restaurant info</a> · People → <a href="#/crew">Chef &amp; team photos</a> · Reviews → <a href="#/reviews">Guest reviews</a></span></div>
+        <div><b>Events page</b><span><a href="#/events">Events</a></span></div>
+        <div><b>Gallery page</b><span><a href="#/gallery">Gallery</a></span></div>
+        <div><b>Reserve page</b><span>Hours, phone, address → <a href="#/settings">Restaurant info</a> · Bookings → <a href="#/reservations">Reservations</a></span></div>
+        <div><b>Private dining &amp; gifts page</b><span>Texts → <a href="#/settings">Restaurant info</a> · Requests → <a href="#/requests">Party &amp; gift requests</a></span></div></div></div>
       <div class="card"><h2>Upcoming reservations</h2>${upcoming.length ? `<div class="list">${upcoming.map((r) => `
         <div class="row-item"><div class="res-when" style="min-width:74px"><b>${new Date(r.res_date + "T00:00").getDate()}</b><span>${fmtDate(r.res_date, { month: "short" })}</span></div>
         <div class="row-main"><div class="row-title">${esc(r.name)} <span class="pill ${r.status}">${r.status}</span></div><div class="row-sub">${esc(r.res_time)} · ${r.guests} guests · ${esc(r.phone)}</div></div></div>`).join("")}</div>
         <p style="margin:14px 0 0"><a href="#/reservations">Manage all reservations →</a></p>` : `<div class="empty">No upcoming reservations yet.</div>`}</div>
       <div class="card"><h2>Quick actions</h2><div class="toolbar" style="margin:0">
-        <a class="btn" href="#/menu">+ Add a dish</a><a class="btn" href="#/events">+ Add an event</a><a class="btn" href="#/slides">Change home slides</a><a class="btn" href="#/gallery">Upload photos</a>
+        <a class="btn" href="#/menu">+ Add a dish</a><a class="btn" href="#/events">+ Add an event</a><a class="btn" href="#/slides">Change home slides</a><a class="btn" href="#/gallery">Upload photos</a><a class="btn" href="#/reviews">Approve reviews</a><a class="btn" href="#/requests">Party &amp; gift requests</a>
         ${isManager() ? `<a class="btn" href="#/team">Invite a team member</a>` : ""}</div></div>`;
   };
 
@@ -506,6 +527,76 @@
     rowHTML: (r) => `<img class="thumb" src="${esc(r.image_url)}" alt="" onerror="this.style.visibility='hidden'"><div class="row-main"><div class="row-title">${esc(r.title)} ${r.active ? "" : '<span class="pill hidden">hidden</span>'} ${r.event_date && r.event_date < todayISO() ? '<span class="pill done">past</span>' : ""}</div><div class="row-sub">${[r.event_date ? fmtDate(r.event_date) : "Ongoing", r.event_time].filter(Boolean).map(esc).join(" · ")}</div></div>`,
   });
 
+  /* ---------- Chef & team (shown on the About us page) ---------- */
+  VIEWS.crew = simpleList({
+    table: "team_members", title: "Chef & team photos", sub: "The people shown on the About us page. Use a portrait photo (taller than wide).", addLabel: "+ Add person",
+    newDefaults: { active: true },
+    fields: [
+      { k: "name", label: "Name", required: true, placeholder: "e.g. Marisol Vega", half: true },
+      { k: "role", label: "Role", half: true, placeholder: "e.g. Executive Chef" },
+      { k: "bio", label: "Short bio", type: "textarea", rows: 4, hint: "One or two sentences." },
+      { k: "image_url", label: "Photo", type: "image", hint: "Portrait photo. Without a photo, the person's initials are shown." },
+      { k: "active", label: "Show on website", type: "checkbox", def: true },
+    ],
+    rowHTML: (r) => `<img class="thumb" style="width:64px;height:64px;border-radius:50%" src="${esc(r.image_url)}" alt="" onerror="this.style.visibility='hidden'"><div class="row-main"><div class="row-title">${esc(r.name)} ${r.active ? "" : '<span class="pill hidden">hidden</span>'}</div><div class="row-sub">${esc(r.role)}</div></div>`,
+  });
+
+  /* ---------- Guest reviews: approve before they appear ---------- */
+  VIEWS.reviews = async (v) => {
+    const rows = await q(sel("reviews", "*").order("approved", { ascending: true }).order("created_at", { ascending: false }));
+    const wait = rows.filter((r) => !r.approved).length;
+    const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
+    v.innerHTML = top("Guest reviews", wait ? `${wait} waiting for your approval. Only approved reviews are shown on the website.` : "Guests can write reviews on the website. Approve the ones you want to show.", `<button class="btn primary" id="add">+ Add a review</button>`) +
+      `<div class="list" id="lst">${rows.length ? rows.map((r, i) => `<div class="row-item ${r.approved ? "" : "wait"}"><div class="row-main">
+        <div class="row-title">${esc(r.name)} <span style="color:#c8993f">${stars(r.rating)}</span> ${r.approved ? '<span class="pill confirmed">shown</span>' : '<span class="pill new">waiting</span>'}</div>
+        <div class="row-sub" style="white-space:normal">${esc(r.body)}</div><div class="row-sub">${new Date(r.created_at).toLocaleDateString()}</div></div>
+        <div class="row-acts">${r.approved ? `<button class="btn sm" data-act="hide" data-i="${i}">Hide</button>` : `<button class="btn sm primary" data-act="ok" data-i="${i}">Approve</button>`}
+        <button class="btn sm" data-act="edit" data-i="${i}">Edit</button>${isManager() ? `<button class="btn sm danger" data-act="del" data-i="${i}">Delete</button>` : ""}</div></div>`).join("") : `<div class="empty">No reviews yet.</div>`}</div>`;
+    const fields = [
+      { k: "name", label: "Guest name", required: true, half: true },
+      { k: "rating", label: "Stars", type: "select", numeric: true, half: true, options: [5, 4, 3, 2, 1].map((n) => ({ value: n, label: n + " stars" })) },
+      { k: "body", label: "Review", type: "textarea", rows: 4, required: true },
+      { k: "approved", label: "Show on website", type: "checkbox", def: true },
+    ];
+    $("#add").onclick = () => openForm({ title: "Add a review", fields, values: { approved: true, rating: 5 }, onSave: async (d) => { await q(sb.from("reviews").insert({ ...d, site: SITE })); toast("Added"); route(); refreshBadge(); } });
+    $("#lst").onclick = async (e) => {
+      const b = e.target.closest("button[data-act]"); if (!b) return; const r = rows[+b.dataset.i], a = b.dataset.act;
+      try {
+        if (a === "ok" || a === "hide") { await q(sb.from("reviews").update({ approved: a === "ok" }).eq("id", r.id)); toast(a === "ok" ? "Approved. It is now on the website." : "Hidden"); route(); refreshBadge(); }
+        if (a === "edit") openForm({ title: "Edit review", fields, values: r, onSave: async (d) => { await q(sb.from("reviews").update(d).eq("id", r.id)); toast("Saved"); route(); refreshBadge(); } });
+        if (a === "del") { if (!(await confirmBox(`Delete the review from ${r.name}?`))) return; await q(sb.from("reviews").delete().eq("id", r.id)); toast("Deleted"); route(); refreshBadge(); }
+      } catch (err) { toast(nice(err), true); }
+    };
+  };
+
+  /* ---------- Private dining & gift card requests ---------- */
+  VIEWS.requests = async (v) => {
+    const rows = await q(sel("inquiries", "*").order("created_at", { ascending: false }));
+    const fresh = rows.filter((r) => r.status === "new").length;
+    let filter = "all";
+    const draw = () => {
+      const list = rows.filter((r) => filter === "all" || r.kind === filter);
+      v.innerHTML = top("Party & gift requests", fresh ? `${fresh} new. Call or email the guest, then mark it contacted.` : "Private dining enquiries and gift card requests from the website.") +
+        `<div class="tabs2">${[["all", "All"], ["private", "Private dining"], ["gift", "Gift cards"]].map(([k, l]) => `<button class="btn sm ${filter === k ? "primary" : ""}" data-f="${k}">${l}</button>`).join("")}</div>` +
+        `<div class="list" id="lst">${list.length ? list.map((r) => `<div class="row-item ${r.status === "new" ? "wait" : ""}"><div class="row-main">
+          <div class="row-title">${esc(r.name)} <span class="pill ${r.status === "new" ? "new" : r.status === "done" ? "done" : "confirmed"}">${r.status}</span> <span class="pill hidden">${r.kind === "gift" ? "Gift card" + (r.amount ? " $" + Number(r.amount) : "") : "Private dining"}</span></div>
+          <div class="row-sub">${[r.email && `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>`, r.phone && esc(r.phone)].filter(Boolean).join(" · ")}</div>
+          <div class="row-sub">${[r.event_date && fmtDate(r.event_date), r.guests && r.guests + " guests", r.recipient && "For " + esc(r.recipient)].filter(Boolean).join(" · ")}</div>
+          ${r.message ? `<div class="row-sub" style="white-space:pre-line">${esc(r.message)}</div>` : ""}<div class="row-sub">Received ${new Date(r.created_at).toLocaleString()}</div></div>
+          <div class="row-acts">${r.status === "new" ? `<button class="btn sm primary" data-id="${r.id}" data-s="contacted">Mark contacted</button>` : ""}${r.status !== "done" ? `<button class="btn sm" data-id="${r.id}" data-s="done">Mark done</button>` : `<button class="btn sm" data-id="${r.id}" data-s="new">Reopen</button>`}${isManager() ? `<button class="btn sm danger" data-id="${r.id}" data-del="1">Delete</button>` : ""}</div></div>`).join("") : `<div class="empty">No requests yet.</div>`}</div>`;
+    };
+    draw();
+    v.onclick = async (e) => {
+      const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; draw(); return; }
+      const b = e.target.closest("button[data-id]"); if (!b) return; const id = +b.dataset.id;
+      try {
+        if (b.dataset.del) { if (!(await confirmBox("Delete this request?"))) return; await q(sb.from("inquiries").delete().eq("id", id)); toast("Deleted"); }
+        else { await q(sb.from("inquiries").update({ status: b.dataset.s }).eq("id", id)); toast("Updated"); }
+        route(); refreshBadge();
+      } catch (err) { toast(nice(err), true); }
+    };
+  };
+
   /* ---------- Settings ---------- */
   const SETTINGS = [
     ["Basics", [
@@ -534,6 +625,21 @@
       { k: "facebook_rating", label: "Facebook rating", half: true }, { k: "facebook_reviews", label: "Facebook votes", half: true },
       { k: "award", label: "Award / badge text" },
       { k: "facebook_url", label: "Facebook page link" }, { k: "tripadvisor_url", label: "TripAdvisor link" }, { k: "instagram_url", label: "Instagram link" },
+    ]],
+    ["Menu page intro", [
+      { k: "menu_intro", label: "Sentence under “The menu” title", type: "textarea", rows: 2 },
+    ]],
+    ["About page numbers", [
+      { k: "stat1_number", label: "Number 1", half: true, placeholder: "e.g. 12" }, { k: "stat1_label", label: "Label 1", half: true, placeholder: "e.g. Years on the pier" },
+      { k: "stat2_number", label: "Number 2", half: true }, { k: "stat2_label", label: "Label 2", half: true },
+      { k: "stat3_number", label: "Number 3", half: true }, { k: "stat3_label", label: "Label 3", half: true },
+    ]],
+    ["Private dining & gift cards", [
+      { k: "private_title", label: "Private dining headline" },
+      { k: "private_text", label: "Private dining text", type: "textarea", rows: 4 },
+      { k: "private_capacity", label: "Capacity note", placeholder: "e.g. Seats 40 · Cocktails for 60" },
+      { k: "gift_text", label: "Gift card text", type: "textarea", rows: 3 },
+      { k: "gift_amounts", label: "Gift card amounts (separate with commas)", placeholder: "50, 100, 150, 250" },
     ]],
     ["Menu & reservations", [
       { k: "menu_notes", label: "Notes under the menu (one per line)", type: "textarea", rows: 3 },
@@ -579,7 +685,7 @@
   const ROLE_INFO = {
     owner: "Everything, including team members and roles",
     manager: "Content, reservations, restaurant info, mailing list; can invite editors",
-    editor: "Menu, slides, events, gallery and reservations",
+    editor: "Menu, slides, events, gallery, team, reviews, requests and reservations",
   };
   VIEWS.team = async (v) => {
     const [staff, invites] = await Promise.all([

@@ -43,7 +43,18 @@ s += `  if not exists (select 1 from public.gallery where site = ${q(SITE)}) the
 D.gallery.forEach((g, n) => {
   s += `    insert into public.gallery(site, image_url, caption, sort) values (${q(SITE)}, ${q(g.image_url)}, ${q(g.caption)}, ${n + 1});\n`;
 });
-s += `  end if;\nend $seed$;\n`;
+s += `  end if;\n`;
+if (D.team && D.team.length) {
+  s += `\n  if not exists (select 1 from public.team_members where site = ${q(SITE)}) then\n`;
+  D.team.forEach((m, n) => { s += `    insert into public.team_members(site, name, role, bio, image_url, sort) values (${q(SITE)}, ${q(m.name)}, ${q(m.role)}, ${q(m.bio)}, ${q(m.image_url || "")}, ${n + 1});\n`; });
+  s += `  end if;\n`;
+}
+if (D.reviews && D.reviews.length) {
+  s += `\n  if not exists (select 1 from public.reviews where site = ${q(SITE)}) then\n`;
+  D.reviews.forEach((r) => { s += `    insert into public.reviews(site, name, rating, body, approved) values (${q(SITE)}, ${q(r.name)}, ${r.rating}, ${q(r.body)}, true);\n`; });
+  s += `  end if;\n`;
+}
+s += `end $seed$;\n`;
 
 if (OUT) {
   fs.writeFileSync(OUT, "-- Extra website: " + (SITE_NAME || D.settings.name) + " (site id: " + SITE + ")\n-- Run once in the Supabase SQL Editor AFTER the main setup.\n" + s);
