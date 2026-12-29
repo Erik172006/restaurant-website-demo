@@ -176,3 +176,14 @@ When staff press **Confirm** on a reservation, the guest gets an email. Free, us
 3. In Supabase run `supabase/fix-permissions.sql` once (adds the email column and permissions).
 4. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Name it `send-confirmation`, paste the code from `supabase/functions/send-confirmation/index.ts`, and **Deploy**.
 5. Supabase → **Edge Functions → Secrets** → add `BREVO_API_KEY` (your key) and `SENDER_EMAIL` (the verified address).
+
+---
+
+## Several websites in one admin panel
+
+One Supabase project can hold many websites. Each website has an id (`SITE` in its `assets/js/config.js`), and every menu item, slide, event, photo, reservation and subscriber belongs to one website.
+
+- In the admin panel, use the **website switcher** at the top of the left menu. The owner can **+ Add website** and **Edit** its name and address.
+- A new website's public pages are a separate GitHub repository (a copy of this site) whose `config.js` has the same Supabase URL and anon key and its own `SITE` id.
+- `supabase/schema.sql` is safe to re-run — it upgrades an existing single-site database.
+- To load starter content for another website: `node tools/make-setup.js <site-id> <path-to-its-data.js> "<Website name>" supabase/add-<site-id>.sql`, then run that file in the SQL Editor.

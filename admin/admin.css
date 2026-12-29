@@ -169,3 +169,10 @@ code { background: #f3ece4; padding: 1px 6px; border-radius: 5px; font-size: .86
   .toolbar input, .toolbar select { min-width: 0; flex: 1; }
   .auth-card { padding: 28px 20px; }
 }
+
+/* website switcher (multi-site) */
+.siteSw { margin-top: 14px; }
+.siteSw select { background: rgba(255,255,255,.08); color: #f3e9dc; border: 1px solid rgba(255,255,255,.18); padding: 9px 10px; font-weight: 600; }
+.siteSw select option { color: #1d1613; }
+.siteBtns { display: flex; gap: 6px; margin-top: 8px; }
+.siteBtns .btn { flex: 1; background: transparent; color: #d8ccc0; border-color: rgba(255,255,255,.18); }

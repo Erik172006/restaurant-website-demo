@@ -6,7 +6,7 @@
 -- ---------- Tables ----------------------------------------------------
 
 create table if not exists public.settings (
-  id         int primary key default 1 check (id = 1),
+  site       text primary key default 'ember',
   data       jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
@@ -107,6 +107,38 @@ create table if not exists public.invites (
   used_at    timestamptz,
   created_at timestamptz not null default now()
 );
+
+
+-- ---------- Several websites in one project (multi-site) ---------------
+-- Every content row belongs to a website ("site"). Existing rows become site 'ember'.
+
+create table if not exists public.sites (
+  slug       text primary key check (slug ~ '^[a-z0-9-]{2,40}$'),
+  name       text not null,
+  url        text not null default '',
+  created_at timestamptz not null default now()
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['slides','menu_categories','menu_items','events','gallery','reservations','subscribers'] loop
+    execute format('alter table public.%I add column if not exists site text not null default %L', t, 'ember');
+    execute format('create index if not exists %I on public.%I (site)', t || '_site_idx', t);
+  end loop;
+end $$;
+
+-- settings used to be a single row (id = 1); now one row per site
+alter table public.settings add column if not exists site text not null default 'ember';
+alter table public.settings drop constraint if exists settings_id_check;
+alter table public.settings drop constraint if exists settings_pkey;
+alter table public.settings add primary key (site);
+
+-- the same email may subscribe to different websites
+alter table public.subscribers drop constraint if exists subscribers_email_key;
+create unique index if not exists subscribers_site_email_idx on public.subscribers (site, lower(email));
+
+insert into public.sites(slug, name) values ('ember', 'Ember & Olive Kitchen & Bar') on conflict (slug) do nothing;
 
 -- ---------- Helper functions -----------------------------------------
 
@@ -217,13 +249,14 @@ alter table public.reservations    enable row level security;
 alter table public.subscribers     enable row level security;
 alter table public.staff           enable row level security;
 alter table public.invites         enable row level security;
+alter table public.sites           enable row level security;
 
 do $$
 declare t text; p record;
 begin
   -- drop old policies so this file can be re-run
   for p in select policyname, tablename from pg_policies where schemaname = 'public'
-    and tablename in ('settings','slides','menu_categories','menu_items','events','gallery','reservations','subscribers','staff','invites')
+    and tablename in ('settings','slides','menu_categories','menu_items','events','gallery','reservations','subscribers','staff','invites','sites')
   loop
     execute format('drop policy if exists %I on public.%I', p.policyname, p.tablename);
   end loop;
@@ -254,6 +287,10 @@ create policy "res insert" on public.reservations for insert with check (status 
 create policy "res read"   on public.reservations for select using (public.is_staff());
 create policy "res update" on public.reservations for update using (public.is_staff()) with check (public.is_staff());
 create policy "res delete" on public.reservations for delete using (public.is_manager());
+
+-- Websites list: staff see it, owner manages it
+create policy "sites read"  on public.sites for select using (public.is_staff());
+create policy "sites write" on public.sites for all using (public.is_owner()) with check (public.is_owner());
 
 -- Newsletter
 create policy "subs insert" on public.subscribers for insert with check (true);
@@ -307,68 +344,69 @@ create policy "media delete" on storage.objects for delete to authenticated usin
 -- =====================================================================
 --  Starter content (only added when the tables are empty)
 -- =====================================================================
-insert into public.settings(id, data) values (1, '{"name":"Ember & Olive Kitchen & Bar","short_name":"Ember & Olive","tagline":"Fire-roasted. Olive-oiled. Made to share.","intro":"A Mediterranean kitchen and bar on the harbor — mezze for the table, wood-fired meats and fish, handmade pasta, and cocktails built around citrus and herbs.","about_title":"A little taste of the Mediterranean on Harbor Street","about_text":"Ember & Olive is a neighborhood kitchen where Greek, Lebanese, Turkish and Italian cooking meet an easy harbor-town pace. We bake our bread daily, roast over open flame, and pour wines and cocktails chosen to make every plate better.\n\nSettle in on the patio, catch live music on Fridays, and share a table of mezze with the people you love.","phone":"+1 555-010-0142","email":"hello@emberandolive.example","address":"250 Harbor Street, Bayview, FL 33000","maps_link":"","hours":"Tuesday – Sunday: 5:00 PM – 10:00 PM\nMonday: Closed","price_range":"$30–70 per person","features":"Patio seating\nLive music Fridays\nFull bar\nHigh chairs & children''s menu","announcement":"Demo restaurant · Open Tuesday – Sunday, 5–10 PM · Reservations 555-010-0142","announcement_active":true,"google_rating":"","google_reviews":"","facebook_rating":"","facebook_reviews":"","facebook_url":"","tripadvisor_url":"","instagram_url":"","award":"","menu_notes":"An 18% gratuity may be added to parties of 6 or more.\nChildren''s menu available.\nPlease tell us about any allergies.","reservation_note":"Reservations are confirmed by email or phone. For parties larger than 8, please call us."}'::jsonb)
-  on conflict (id) do nothing;
+insert into public.sites(slug, name) values ('ember', 'Ember & Olive Kitchen & Bar') on conflict (slug) do nothing;
+insert into public.settings(site, data) values ('ember', '{"name":"Ember & Olive Kitchen & Bar","short_name":"Ember & Olive","tagline":"Fire-roasted. Olive-oiled. Made to share.","intro":"A Mediterranean kitchen and bar on the harbor — mezze for the table, wood-fired meats and fish, handmade pasta, and cocktails built around citrus and herbs.","about_title":"A little taste of the Mediterranean on Harbor Street","about_text":"Ember & Olive is a neighborhood kitchen where Greek, Lebanese, Turkish and Italian cooking meet an easy harbor-town pace. We bake our bread daily, roast over open flame, and pour wines and cocktails chosen to make every plate better.\n\nSettle in on the patio, catch live music on Fridays, and share a table of mezze with the people you love.","phone":"+1 555-010-0142","email":"hello@emberandolive.example","address":"250 Harbor Street, Bayview, FL 33000","maps_link":"","hours":"Tuesday – Sunday: 5:00 PM – 10:00 PM\nMonday: Closed","price_range":"$30–70 per person","features":"Patio seating\nLive music Fridays\nFull bar\nHigh chairs & children''s menu","announcement":"Demo restaurant · Open Tuesday – Sunday, 5–10 PM · Reservations 555-010-0142","announcement_active":true,"google_rating":"","google_reviews":"","facebook_rating":"","facebook_reviews":"","facebook_url":"","tripadvisor_url":"","instagram_url":"","award":"","menu_notes":"An 18% gratuity may be added to parties of 6 or more.\nChildren''s menu available.\nPlease tell us about any allergies.","reservation_url":"","reservation_embed":false,"reservation_note":"Reservations are confirmed by email or phone. For parties larger than 8, please call us."}'::jsonb)
+  on conflict (site) do nothing;
 
 do $seed$
 declare c bigint;
 begin
-  if not exists (select 1 from public.slides) then
-    insert into public.slides(title, subtitle, image_url, cta_label, cta_link, sort, active) values ('Fire-roasted. Olive-oiled.', 'A Mediterranean kitchen and bar made for sharing — on Harbor Street.', 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1600&q=75', 'Reserve a table', '#reserve', 1, true);
-    insert into public.slides(title, subtitle, image_url, cta_label, cta_link, sort, active) values ('Citrus, herbs & good cocktails', 'Spritzes, small-batch spirits and a short, well-chosen wine list.', 'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=1600&q=75', 'See the menu', '#menu', 2, true);
-    insert into public.slides(title, subtitle, image_url, cta_label, cta_link, sort, active) values ('Baked daily, grilled to order', 'Fresh flatbread, wood-fired meats and the catch of the day.', 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1600&q=75', 'Explore the menu', '#menu', 3, true);
-    insert into public.slides(title, subtitle, image_url, cta_label, cta_link, sort, active) values ('Patio nights & live music', 'Outdoor tables, good company and live music every Friday.', 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1600&q=75', 'Plan your visit', '#visit', 4, true);
+  if not exists (select 1 from public.slides where site = 'ember') then
+    insert into public.slides(site, title, subtitle, image_url, cta_label, cta_link, sort, active) values ('ember', 'Fire-roasted. Olive-oiled.', 'A Mediterranean kitchen and bar made for sharing — on Harbor Street.', 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1600&q=75', 'Reserve a table', '#reserve', 1, true);
+    insert into public.slides(site, title, subtitle, image_url, cta_label, cta_link, sort, active) values ('ember', 'Citrus, herbs & good cocktails', 'Spritzes, small-batch spirits and a short, well-chosen wine list.', 'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=1600&q=75', 'See the menu', '#menu', 2, true);
+    insert into public.slides(site, title, subtitle, image_url, cta_label, cta_link, sort, active) values ('ember', 'Baked daily, grilled to order', 'Fresh flatbread, wood-fired meats and the catch of the day.', 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1600&q=75', 'Explore the menu', '#menu', 3, true);
+    insert into public.slides(site, title, subtitle, image_url, cta_label, cta_link, sort, active) values ('ember', 'Patio nights & live music', 'Outdoor tables, good company and live music every Friday.', 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1600&q=75', 'Plan your visit', '#visit', 4, true);
   end if;
 
-  if not exists (select 1 from public.menu_categories) then
-    insert into public.menu_categories(name, description, sort) values ('Mezze', 'Made for sharing.', 1) returning id into c;
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Hummus & Warm Pita', 'Chickpea, tahini, lemon, smoked paprika, olive oil.', 11, array['vegan','house-made']::text[], 1, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Baba Ghanoush', 'Fire-roasted eggplant, garlic, tahini, pomegranate.', 12, array['vegan']::text[], 2, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Whipped Feta', 'Honey, chili flakes, toasted pistachio, grilled flatbread.', 13, array['vegetarian']::text[], 3, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Grilled Halloumi', 'Charred lemon, mint, honey-thyme drizzle.', 14, array['vegetarian']::text[], 4, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Crispy Calamari', 'Lemon aioli, pickled peppers, parsley.', 16, array[]::text[], 5, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Lamb Meatballs', 'Spiced lamb, tomato-cumin sauce, yogurt, herbs.', 16, array[]::text[], 6, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Mezze Board', 'Hummus, baba ghanoush, olives, dolmas, feta, flatbread.', 24, array['signature']::text[], 7, '');
-    insert into public.menu_categories(name, description, sort) values ('Salads & Soup', '', 2) returning id into c;
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Soup of the Day', 'Ask your server for today''s soup.', 8, array[]::text[], 1, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Greek Salad', 'Tomato, cucumber, red onion, olives, feta, oregano, olive oil.', 12, array['vegetarian']::text[], 2, 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=400&q=75');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Fattoush', 'Romaine, radish, mint, sumac, crisp pita, pomegranate dressing.', 12, array['vegan']::text[], 3, 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=400&q=75');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Roasted Beet & Citrus', 'Orange, goat cheese, pistachio, arugula, honey vinaigrette.', 13, array['vegetarian']::text[], 4, '');
-    insert into public.menu_categories(name, description, sort) values ('From the Fire', 'Grilled over open flame.', 3) returning id into c;
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Chicken Souvlaki', 'Marinated chicken skewers, tzatziki, lemon potatoes.', 24, array[]::text[], 1, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Lamb Kofta', 'Spiced ground lamb, grilled onions, herb salad, garlic yogurt.', 27, array[]::text[], 2, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Ember Rib Eye', '14 oz. rib eye, rosemary butter, charred broccolini.', 46, array['signature']::text[], 3, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Whole Branzino', 'Wood-grilled, lemon, capers, olive oil, fennel salad.', 38, array[]::text[], 4, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Catch of the Day', 'Ask your server — grilled, with charred lemon and herbs.', 36, array[]::text[], 5, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Grilled Vegetable Platter', 'Seasonal vegetables, romesco, almonds, herb oil.', 22, array['vegan']::text[], 6, '');
-    insert into public.menu_categories(name, description, sort) values ('Pasta & Rice', '', 4) returning id into c;
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Handmade Pappardelle', 'Slow-braised lamb ragù, mint, Pecorino.', 26, array[]::text[], 1, 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=400&q=75');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Lemon Orzo with Shrimp', 'Garlic, white wine, lemon, dill, feta.', 27, array[]::text[], 2, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Saffron Seafood Rice', 'Shrimp, mussels, calamari, saffron, peppers.', 32, array[]::text[], 3, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Mushroom Spanakorizo', 'Spinach rice, wild mushrooms, dill, lemon.', 21, array['vegan']::text[], 4, '');
-    insert into public.menu_categories(name, description, sort) values ('Sides', '', 5) returning id into c;
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Lemon Potatoes', '', 8, array[]::text[], 1, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Charred Broccolini', '', 9, array[]::text[], 2, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Herbed Rice', '', 7, array[]::text[], 3, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Warm Pita', '', 5, array[]::text[], 4, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Marinated Olives', '', 7, array[]::text[], 5, '');
-    insert into public.menu_categories(name, description, sort) values ('Desserts', '', 6) returning id into c;
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Baklava', 'Pistachio, honey, orange blossom.', 10, array[]::text[], 1, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Greek Yogurt Panna Cotta', 'Thyme honey, berries.', 10, array[]::text[], 2, '');
-    insert into public.menu_items(category_id, name, description, price, tags, sort, image_url) values (c, 'Olive Oil Cake', 'Citrus glaze, whipped mascarpone.', 10, array[]::text[], 3, '');
+  if not exists (select 1 from public.menu_categories where site = 'ember') then
+    insert into public.menu_categories(site, name, description, sort) values ('ember', 'Mezze', 'Made for sharing.', 1) returning id into c;
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Hummus & Warm Pita', 'Chickpea, tahini, lemon, smoked paprika, olive oil.', 11, array['vegan','house-made']::text[], 1, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Baba Ghanoush', 'Fire-roasted eggplant, garlic, tahini, pomegranate.', 12, array['vegan']::text[], 2, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Whipped Feta', 'Honey, chili flakes, toasted pistachio, grilled flatbread.', 13, array['vegetarian']::text[], 3, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Grilled Halloumi', 'Charred lemon, mint, honey-thyme drizzle.', 14, array['vegetarian']::text[], 4, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Crispy Calamari', 'Lemon aioli, pickled peppers, parsley.', 16, array[]::text[], 5, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Lamb Meatballs', 'Spiced lamb, tomato-cumin sauce, yogurt, herbs.', 16, array[]::text[], 6, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Mezze Board', 'Hummus, baba ghanoush, olives, dolmas, feta, flatbread.', 24, array['signature']::text[], 7, '');
+    insert into public.menu_categories(site, name, description, sort) values ('ember', 'Salads & Soup', '', 2) returning id into c;
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Soup of the Day', 'Ask your server for today''s soup.', 8, array[]::text[], 1, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Greek Salad', 'Tomato, cucumber, red onion, olives, feta, oregano, olive oil.', 12, array['vegetarian']::text[], 2, 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=400&q=75');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Fattoush', 'Romaine, radish, mint, sumac, crisp pita, pomegranate dressing.', 12, array['vegan']::text[], 3, 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=400&q=75');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Roasted Beet & Citrus', 'Orange, goat cheese, pistachio, arugula, honey vinaigrette.', 13, array['vegetarian']::text[], 4, '');
+    insert into public.menu_categories(site, name, description, sort) values ('ember', 'From the Fire', 'Grilled over open flame.', 3) returning id into c;
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Chicken Souvlaki', 'Marinated chicken skewers, tzatziki, lemon potatoes.', 24, array[]::text[], 1, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Lamb Kofta', 'Spiced ground lamb, grilled onions, herb salad, garlic yogurt.', 27, array[]::text[], 2, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Ember Rib Eye', '14 oz. rib eye, rosemary butter, charred broccolini.', 46, array['signature']::text[], 3, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Whole Branzino', 'Wood-grilled, lemon, capers, olive oil, fennel salad.', 38, array[]::text[], 4, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Catch of the Day', 'Ask your server — grilled, with charred lemon and herbs.', 36, array[]::text[], 5, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Grilled Vegetable Platter', 'Seasonal vegetables, romesco, almonds, herb oil.', 22, array['vegan']::text[], 6, '');
+    insert into public.menu_categories(site, name, description, sort) values ('ember', 'Pasta & Rice', '', 4) returning id into c;
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Handmade Pappardelle', 'Slow-braised lamb ragù, mint, Pecorino.', 26, array[]::text[], 1, 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=400&q=75');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Lemon Orzo with Shrimp', 'Garlic, white wine, lemon, dill, feta.', 27, array[]::text[], 2, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Saffron Seafood Rice', 'Shrimp, mussels, calamari, saffron, peppers.', 32, array[]::text[], 3, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Mushroom Spanakorizo', 'Spinach rice, wild mushrooms, dill, lemon.', 21, array['vegan']::text[], 4, '');
+    insert into public.menu_categories(site, name, description, sort) values ('ember', 'Sides', '', 5) returning id into c;
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Lemon Potatoes', '', 8, array[]::text[], 1, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Charred Broccolini', '', 9, array[]::text[], 2, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Herbed Rice', '', 7, array[]::text[], 3, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Warm Pita', '', 5, array[]::text[], 4, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Marinated Olives', '', 7, array[]::text[], 5, '');
+    insert into public.menu_categories(site, name, description, sort) values ('ember', 'Desserts', '', 6) returning id into c;
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Baklava', 'Pistachio, honey, orange blossom.', 10, array[]::text[], 1, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Greek Yogurt Panna Cotta', 'Thyme honey, berries.', 10, array[]::text[], 2, '');
+    insert into public.menu_items(site, category_id, name, description, price, tags, sort, image_url) values ('ember', c, 'Olive Oil Cake', 'Citrus glaze, whipped mascarpone.', 10, array[]::text[], 3, '');
   end if;
 
-  if not exists (select 1 from public.events) then
-    insert into public.events(title, event_date, event_time, description, image_url) values ('Live Music Fridays', null, 'Fridays, evening', 'Live music on the patio every Friday night. Call us for this week''s lineup.', 'https://images.unsplash.com/photo-1470337458703-46ad1756a187?auto=format&fit=crop&w=900&q=75');
-    insert into public.events(title, event_date, event_time, description, image_url) values ('Private Parties & Groups', null, 'Tue – Sun', 'Celebrating something? We host birthdays, rehearsal dinners and group dinners. Call us to plan your menu.', 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=900&q=75');
+  if not exists (select 1 from public.events where site = 'ember') then
+    insert into public.events(site, title, event_date, event_time, description, image_url) values ('ember', 'Live Music Fridays', null, 'Fridays, evening', 'Live music on the patio every Friday night. Call us for this week''s lineup.', 'https://images.unsplash.com/photo-1470337458703-46ad1756a187?auto=format&fit=crop&w=900&q=75');
+    insert into public.events(site, title, event_date, event_time, description, image_url) values ('ember', 'Private Parties & Groups', null, 'Tue – Sun', 'Celebrating something? We host birthdays, rehearsal dinners and group dinners. Call us to plan your menu.', 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=900&q=75');
   end if;
 
-  if not exists (select 1 from public.gallery) then
-    insert into public.gallery(image_url, caption, sort) values ('https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=900&q=75', 'Dinner at Ember & Olive', 1);
-    insert into public.gallery(image_url, caption, sort) values ('https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=900&q=75', 'The bar', 2);
-    insert into public.gallery(image_url, caption, sort) values ('https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=75', 'From the fire', 3);
-    insert into public.gallery(image_url, caption, sort) values ('https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=75', 'The dining room', 4);
-    insert into public.gallery(image_url, caption, sort) values ('https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=900&q=75', 'Fresh pasta', 5);
-    insert into public.gallery(image_url, caption, sort) values ('https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=900&q=75', 'Garden-fresh salads', 6);
+  if not exists (select 1 from public.gallery where site = 'ember') then
+    insert into public.gallery(site, image_url, caption, sort) values ('ember', 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=900&q=75', 'Dinner at Ember & Olive', 1);
+    insert into public.gallery(site, image_url, caption, sort) values ('ember', 'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=900&q=75', 'The bar', 2);
+    insert into public.gallery(site, image_url, caption, sort) values ('ember', 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=75', 'From the fire', 3);
+    insert into public.gallery(site, image_url, caption, sort) values ('ember', 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=75', 'The dining room', 4);
+    insert into public.gallery(site, image_url, caption, sort) values ('ember', 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=900&q=75', 'Fresh pasta', 5);
+    insert into public.gallery(site, image_url, caption, sort) values ('ember', 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=900&q=75', 'Garden-fresh salads', 6);
   end if;
 end $seed$;

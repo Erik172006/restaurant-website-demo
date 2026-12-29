@@ -33,7 +33,7 @@ Deno.serve(async (req: Request) => {
     if (!r.email) return json({ error: "This guest did not leave an email address." }, 400);
     if (r.status !== "confirmed") return json({ error: "Reservation is not confirmed yet." }, 400);
 
-    const { data: st } = await sb.from("settings").select("data").eq("id", 1).maybeSingle();
+    const { data: st } = await sb.from("settings").select("data").eq("site", r.site || "ember").maybeSingle();
     const S = (st?.data ?? {}) as Record<string, string>;
 
     const key = Deno.env.get("BREVO_API_KEY");

@@ -4,6 +4,12 @@
   const root = $("#root");
   let me = null;           // staff row of the logged-in user
   let session = null;
+  /* ---- several websites, one admin panel ---- */
+  let SITES = [{ slug: "ember", name: "Ember & Olive", url: "" }];
+  let SITE = "ember";
+  const LSK = "ember_admin_site";
+  const curSite = () => SITES.find((x) => x.slug === SITE) || SITES[0];
+  const sel = (table, ...a) => sb.from(table).select(...a).eq("site", SITE);   // read only the current website's rows
   const isManager = () => me && (me.role === "owner" || me.role === "manager");
   const isOwner = () => me && me.role === "owner";
   const money = (p) => (p === null || p === undefined || p === "" ? "—" : "$" + (Number(p) % 1 ? Number(p).toFixed(2) : Number(p)));
@@ -102,29 +108,64 @@
   /* ============================ APP SHELL ============================ */
   function renderShell() {
     root.innerHTML = `
-      <div class="mobile-bar"><span class="mark">Ember</span><button id="navT">Menu</button></div>
+      <div class="mobile-bar"><span class="mark">${esc(curSite().name)}</span><button id="navT">Menu</button></div>
       <div class="app" id="app">
         <aside class="side">
-          <div class="brand"><div class="mark">Ember</div><div class="sub">Admin panel</div></div>
+          <div class="brand"><div class="mark">${esc(curSite().name)}</div><div class="sub">Admin panel</div>
+            <div class="siteSw"><select id="siteSel" aria-label="Website">${SITES.map((x) => `<option value="${esc(x.slug)}" ${x.slug === SITE ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+            ${isOwner() ? `<div class="siteBtns"><button class="btn sm" id="siteAdd">+ Add website</button><button class="btn sm" id="siteEdit">Edit</button></div>` : ""}</div></div>
           <nav id="nav">${PAGES.filter((p) => !p.manager || isManager()).map((p) => p.grp
             ? `<div class="grp">${p.grp}</div>`
             : `<a data-p="${p.id}" href="#/${p.id}">${svg(p.icon)}<span>${p.label}</span>${p.id === "reservations" ? '<span class="badge" id="newBadge" hidden></span>' : ""}</a>`).join("")}</nav>
           <div class="me">
             <b>${esc(me.full_name || me.email)}</b><span class="role ${me.role}">${me.role}</span>
-            <div class="row"><a class="btn sm" href="../" target="_blank">View site ↗</a><button class="btn sm" id="logout">Log out</button></div>
+            <div class="row"><a class="btn sm" href="${esc(curSite().url || "../")}" target="_blank" rel="noopener">View site ↗</a><button class="btn sm" id="logout">Log out</button></div>
           </div>
         </aside>
         <main class="main" id="view"></main>
       </div>`;
     $("#logout").onclick = logout;
+    $("#siteSel").onchange = (e) => { SITE = e.target.value; try { localStorage.setItem(LSK, SITE); } catch (x) {} renderShell(); route(); };
+    if ($("#siteAdd")) { $("#siteAdd").onclick = () => siteForm(); $("#siteEdit").onclick = () => siteForm(curSite()); }
     $("#navT").onclick = () => $("#app").classList.toggle("nav-open");
     $("#nav").addEventListener("click", () => $("#app").classList.remove("nav-open"));
     $("#app").addEventListener("click", (e) => { if (e.target.id === "app") $("#app").classList.remove("nav-open"); });
     refreshBadge();
   }
 
+  function siteForm(existing) {
+    openForm({
+      title: existing ? "Edit website" : "Add a website",
+      fields: [
+        ...(existing ? [] : [{ k: "slug", label: "Short id (letters, numbers, dashes — cannot be changed later)", required: true, placeholder: "e.g. saffron" }]),
+        { k: "name", label: "Website name", required: true, placeholder: "e.g. Saffron & Sage" },
+        { k: "url", label: "Website address (for the “View site” button)", placeholder: "https://yourname.github.io/repository/" },
+      ],
+      values: existing || {},
+      saveLabel: existing ? "Save" : "Add website",
+      onSave: async (d) => {
+        if (existing) { await q(sb.from("sites").update({ name: d.name, url: d.url }).eq("slug", existing.slug)); }
+        else {
+          if (!/^[a-z0-9-]{2,40}$/.test(d.slug)) throw new Error("The short id must be 2–40 characters: small letters, numbers and dashes only.");
+          if (SITES.some((x) => x.slug === d.slug)) throw new Error("A website with this id already exists.");
+          await q(sb.from("sites").insert({ slug: d.slug, name: d.name, url: d.url }));
+          await q(sb.from("settings").insert({ site: d.slug, data: { name: d.name, short_name: d.name } }));
+          SITE = d.slug; try { localStorage.setItem(LSK, SITE); } catch (x) {}
+        }
+        await loadSites(); renderShell(); route(); toast(existing ? "Saved" : "Website added — now fill in its info, menu and photos");
+      },
+    });
+  }
+
+  async function loadSites() {
+    const { data, error } = await sb.from("sites").select("*").order("created_at");
+    if (!error && data && data.length) SITES = data;
+    let saved = ""; try { saved = localStorage.getItem(LSK) || ""; } catch (x) {}
+    SITE = SITES.some((x) => x.slug === saved) ? saved : (SITES.some((x) => x.slug === SITE) ? SITE : SITES[0].slug);
+  }
+
   async function refreshBadge() {
-    const { count } = await sb.from("reservations").select("id", { count: "exact", head: true }).eq("status", "new");
+    const { count } = await sel("reservations", "id", { count: "exact", head: true }).eq("status", "new");
     const b = $("#newBadge"); if (!b) return;
     b.hidden = !count; b.textContent = count || "";
   }
@@ -240,10 +281,10 @@
   VIEWS.dashboard = async (v) => {
     const t = todayISO();
     const [newRes, upcoming, items, subs] = await Promise.all([
-      sb.from("reservations").select("id", { count: "exact", head: true }).eq("status", "new"),
-      q(sb.from("reservations").select("*").gte("res_date", t).in("status", ["new", "confirmed"]).order("res_date").order("res_time").limit(8)),
-      sb.from("menu_items").select("id", { count: "exact", head: true }),
-      isManager() ? sb.from("subscribers").select("id", { count: "exact", head: true }) : Promise.resolve({ count: null }),
+      sel("reservations", "id", { count: "exact", head: true }).eq("status", "new"),
+      q(sel("reservations", "*").gte("res_date", t).in("status", ["new", "confirmed"]).order("res_date").order("res_time").limit(8)),
+      sel("menu_items", "id", { count: "exact", head: true }),
+      isManager() ? sel("subscribers", "id", { count: "exact", head: true }) : Promise.resolve({ count: null }),
     ]);
     const todayList = upcoming.filter((r) => r.res_date === t);
     const guestsToday = todayList.reduce((s, r) => s + r.guests, 0);
@@ -280,7 +321,7 @@
   let resFilter = "upcoming";
   VIEWS.reservations = async (v) => {
     const t = todayISO();
-    let query = sb.from("reservations").select("*");
+    let query = sel("reservations", "*");
     if (resFilter === "upcoming") query = query.gte("res_date", t).in("status", ["new", "confirmed"]).order("res_date").order("res_time");
     else if (resFilter === "new") query = query.eq("status", "new").order("res_date");
     else if (resFilter === "past") query = query.lt("res_date", t).order("res_date", { ascending: false }).limit(200);
@@ -325,8 +366,8 @@
   let menuSearch = "";
   VIEWS.menu = async (v) => {
     const [cats, items] = await Promise.all([
-      q(sb.from("menu_categories").select("*").order("sort").order("id")),
-      q(sb.from("menu_items").select("*").order("sort").order("id")),
+      q(sel("menu_categories", "*").order("sort").order("id")),
+      q(sel("menu_items", "*").order("sort").order("id")),
     ]);
     const catFields = [
       { k: "name", label: "Category name", required: true, placeholder: "e.g. Starters" },
@@ -377,10 +418,10 @@
 
     const ms = $("#ms"); ms.oninput = () => { menuSearch = ms.value; clearTimeout(ms._t); ms._t = setTimeout(() => { route(); setTimeout(() => { const n = $("#ms"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 30); }, 250); };
     const addItem = (catId) => openForm({ title: "Add a dish", fields: itemFields(), values: { category_id: catId ?? cats[0]?.id, available: true },
-      onSave: async (d) => { d.sort = items.filter((i) => i.category_id === d.category_id).reduce((m, i) => Math.max(m, i.sort), 0) + 1; await q(sb.from("menu_items").insert(d)); toast("Dish added"); route(); } });
+      onSave: async (d) => { d.sort = items.filter((i) => i.category_id === d.category_id).reduce((m, i) => Math.max(m, i.sort), 0) + 1; await q(sb.from("menu_items").insert({ ...d, site: SITE })); toast("Dish added"); route(); } });
     $("#addItem").onclick = () => addItem();
     $("#addCat").onclick = () => openForm({ title: "New category", fields: catFields, values: { active: true },
-      onSave: async (d) => { d.sort = cats.reduce((m, c) => Math.max(m, c.sort), 0) + 1; await q(sb.from("menu_categories").insert(d)); toast("Category added"); route(); } });
+      onSave: async (d) => { d.sort = cats.reduce((m, c) => Math.max(m, c.sort), 0) + 1; await q(sb.from("menu_categories").insert({ ...d, site: SITE })); toast("Category added"); route(); } });
 
     $("#cats").onclick = async (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -411,12 +452,12 @@
   /* ---------- Generic sortable list (slides, gallery) ---------- */
   function simpleList({ table, title, sub, addLabel, fields, rowHTML, sortable = true, order = [["sort", true], ["id", true]], newDefaults = {} }) {
     return async (v) => {
-      let qy = sb.from(table).select("*"); order.forEach(([c, asc]) => (qy = qy.order(c, { ascending: asc, nullsFirst: false })));
+      let qy = sel(table, "*"); order.forEach(([c, asc]) => (qy = qy.order(c, { ascending: asc, nullsFirst: false })));
       const rows = await q(qy);
       v.innerHTML = top(title, sub, `<button class="btn primary" id="add">${addLabel}</button>`) +
         `<div class="list" id="lst">${rows.length ? rows.map((r, i) => `<div class="row-item ${r.active === false ? "off" : ""}">${rowHTML(r)}<div class="row-acts">${sortable ? rowActs(i, rows.length) : `<button class="btn sm" data-act="edit" data-i="${i}">Edit</button><button class="btn sm danger" data-act="del" data-i="${i}">Delete</button>`}</div></div>`).join("") : `<div class="empty">Nothing here yet.</div>`}</div>`;
       $("#add").onclick = () => openForm({ title: addLabel.replace("+ ", ""), fields, values: { ...newDefaults },
-        onSave: async (d) => { if (sortable) d.sort = rows.reduce((m, r) => Math.max(m, r.sort || 0), 0) + 1; await q(sb.from(table).insert(d)); toast("Added"); route(); } });
+        onSave: async (d) => { if (sortable) d.sort = rows.reduce((m, r) => Math.max(m, r.sort || 0), 0) + 1; await q(sb.from(table).insert({ ...d, site: SITE })); toast("Added"); route(); } });
       $("#lst").onclick = async (e) => {
         const b = e.target.closest("button[data-act]"); if (!b) return;
         const i = +b.dataset.i, r = rows[i], a = b.dataset.act;
@@ -502,7 +543,7 @@
     ]],
   ];
   VIEWS.settings = async (v) => {
-    const row = await q(sb.from("settings").select("data").eq("id", 1).maybeSingle());
+    const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
     const data = { ...(window.SOLA_DEFAULT_SETTINGS || {}), ...(row?.data || {}) };
     v.innerHTML = top("Restaurant info", "Text, contact details and hours shown on the website.") +
       SETTINGS.map(([g, fs], gi) => `<div class="card"><h2>${g}</h2><button class="btn" data-g="${gi}">Edit ${g.split(" (")[0].toLowerCase()}</button>
@@ -511,8 +552,8 @@
       const b = e.target.closest("[data-g]"); if (!b) return;
       const [g, fs] = SETTINGS[+b.dataset.g];
       openForm({ title: g, fields: fs, values: data, onSave: async (d) => {
-        const fresh = await q(sb.from("settings").select("data").eq("id", 1).maybeSingle());
-        await q(sb.from("settings").upsert({ id: 1, data: { ...(fresh?.data || {}), ...d }, updated_at: new Date().toISOString() }));
+        const fresh = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+        await q(sb.from("settings").upsert({ site: SITE, data: { ...(fresh?.data || {}), ...d }, updated_at: new Date().toISOString() }));
         toast("Saved — the website is updated"); route();
       } });
     };
@@ -520,7 +561,7 @@
 
   /* ---------- Subscribers ---------- */
   VIEWS.subscribers = async (v) => {
-    const rows = await q(sb.from("subscribers").select("*").order("created_at", { ascending: false }));
+    const rows = await q(sel("subscribers", "*").order("created_at", { ascending: false }));
     v.innerHTML = top("Mailing list", `${rows.length} people joined from the website footer.`, `<button class="btn" id="csv" ${rows.length ? "" : "disabled"}>⬇ Export CSV</button>`) +
       `<div class="card table-wrap">${rows.length ? `<table><thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${esc(r.email)}</td><td>${new Date(r.created_at).toLocaleDateString()}</td><td style="text-align:right"><button class="btn sm danger" data-i="${i}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">No subscribers yet.</div>`}</div>`;
     $("#csv").onclick = () => {
@@ -636,6 +677,7 @@
     if (error) { authShell(`<h1>Connection problem</h1><p class="msg err">${esc(nice(error))}</p><p class="hint">Did you run <code>supabase/setup.sql</code>?</p><button class="btn block" id="out">Log out</button>`); $("#out").onclick = logout; return; }
     if (!row) return renderNoAccess();
     me = row;
+    await loadSites();
     renderShell();
     route();
   }

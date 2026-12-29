@@ -6,7 +6,7 @@
 -- ---------- Tables ----------------------------------------------------
 
 create table if not exists public.settings (
-  id         int primary key default 1 check (id = 1),
+  site       text primary key default 'ember',
   data       jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
@@ -107,6 +107,38 @@ create table if not exists public.invites (
   used_at    timestamptz,
   created_at timestamptz not null default now()
 );
+
+
+-- ---------- Several websites in one project (multi-site) ---------------
+-- Every content row belongs to a website ("site"). Existing rows become site 'ember'.
+
+create table if not exists public.sites (
+  slug       text primary key check (slug ~ '^[a-z0-9-]{2,40}$'),
+  name       text not null,
+  url        text not null default '',
+  created_at timestamptz not null default now()
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['slides','menu_categories','menu_items','events','gallery','reservations','subscribers'] loop
+    execute format('alter table public.%I add column if not exists site text not null default %L', t, 'ember');
+    execute format('create index if not exists %I on public.%I (site)', t || '_site_idx', t);
+  end loop;
+end $$;
+
+-- settings used to be a single row (id = 1); now one row per site
+alter table public.settings add column if not exists site text not null default 'ember';
+alter table public.settings drop constraint if exists settings_id_check;
+alter table public.settings drop constraint if exists settings_pkey;
+alter table public.settings add primary key (site);
+
+-- the same email may subscribe to different websites
+alter table public.subscribers drop constraint if exists subscribers_email_key;
+create unique index if not exists subscribers_site_email_idx on public.subscribers (site, lower(email));
+
+insert into public.sites(slug, name) values ('ember', 'Ember & Olive Kitchen & Bar') on conflict (slug) do nothing;
 
 -- ---------- Helper functions -----------------------------------------
 
@@ -217,13 +249,14 @@ alter table public.reservations    enable row level security;
 alter table public.subscribers     enable row level security;
 alter table public.staff           enable row level security;
 alter table public.invites         enable row level security;
+alter table public.sites           enable row level security;
 
 do $$
 declare t text; p record;
 begin
   -- drop old policies so this file can be re-run
   for p in select policyname, tablename from pg_policies where schemaname = 'public'
-    and tablename in ('settings','slides','menu_categories','menu_items','events','gallery','reservations','subscribers','staff','invites')
+    and tablename in ('settings','slides','menu_categories','menu_items','events','gallery','reservations','subscribers','staff','invites','sites')
   loop
     execute format('drop policy if exists %I on public.%I', p.policyname, p.tablename);
   end loop;
@@ -254,6 +287,10 @@ create policy "res insert" on public.reservations for insert with check (status 
 create policy "res read"   on public.reservations for select using (public.is_staff());
 create policy "res update" on public.reservations for update using (public.is_staff()) with check (public.is_staff());
 create policy "res delete" on public.reservations for delete using (public.is_manager());
+
+-- Websites list: staff see it, owner manages it
+create policy "sites read"  on public.sites for select using (public.is_staff());
+create policy "sites write" on public.sites for all using (public.is_owner()) with check (public.is_owner());
 
 -- Newsletter
 create policy "subs insert" on public.subscribers for insert with check (true);

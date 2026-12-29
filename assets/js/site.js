@@ -3,6 +3,7 @@
   const CFG = window.SOLA_CONFIG || {};
   const LIVE = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY);
   const API = LIVE ? CFG.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" : "";
+  const SITE = String(CFG.SITE || "ember"); // which website of the shared admin panel this page shows
   const HEAD = LIVE ? { apikey: CFG.SUPABASE_ANON_KEY } : {};
   if (LIVE && /^eyJ/.test(CFG.SUPABASE_ANON_KEY)) HEAD.Authorization = "Bearer " + CFG.SUPABASE_ANON_KEY;
 
@@ -34,12 +35,12 @@
     if (!LIVE) return defaults();
     try {
       const [st, slides, cats, items, events, gallery] = await Promise.all([
-        get("settings?id=eq.1&select=data"),
-        get("slides?active=eq.true&order=sort.asc,id.asc"),
-        get("menu_categories?active=eq.true&order=sort.asc,id.asc"),
-        get("menu_items?order=sort.asc,id.asc"),
-        get("events?active=eq.true&order=event_date.asc.nullslast,id.asc"),
-        get("gallery?order=sort.asc,id.asc"),
+        get(`settings?site=eq.${SITE}&select=data`),
+        get(`slides?site=eq.${SITE}&active=eq.true&order=sort.asc,id.asc`),
+        get(`menu_categories?site=eq.${SITE}&active=eq.true&order=sort.asc,id.asc`),
+        get(`menu_items?site=eq.${SITE}&order=sort.asc,id.asc`),
+        get(`events?site=eq.${SITE}&active=eq.true&order=event_date.asc.nullslast,id.asc`),
+        get(`gallery?site=eq.${SITE}&order=sort.asc,id.asc`),
       ]);
       return { settings: { ...D.settings, ...(st[0]?.data || {}) }, slides, cats, items, events, gallery };
     } catch (e) {
@@ -333,7 +334,7 @@
       const dow = new Date(f.res_date.value + "T00:00").getDay();
       if (closed.has(dow)) { msg.className = "form-msg err"; msg.textContent = `We're closed on ${DAY_NAMES[dow]}s — please choose another day.`; return; }
       if (bad) { msg.className = "form-msg err"; msg.textContent = "Please fill in your name, a valid phone number, your email and a date."; return; }
-      const data = { name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), res_date: f.res_date.value, res_time: f.res_time.value, guests: +f.guests.value, notes: f.notes.value.trim() };
+      const data = { site: SITE, name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), res_date: f.res_date.value, res_time: f.res_time.value, guests: +f.guests.value, notes: f.notes.value.trim() };
       if (!LIVE) {
         const body = `Reservation request%0A%0AName: ${data.name}%0APhone: ${data.phone}%0ADate: ${data.res_date} at ${data.res_time}%0AGuests: ${data.guests}%0ANotes: ${data.notes}`;
         location.href = `mailto:${S.email}?subject=${encodeURIComponent("Reservation request — " + data.name)}&body=${body.replace(/ /g, "%20")}`;
@@ -356,7 +357,7 @@
       if (!/^\S+@\S+\.\S+$/.test(email)) { nm.className = "form-msg err"; nm.textContent = "Please enter a valid email."; return; }
       if (!LIVE) { nm.className = "form-msg ok"; nm.textContent = "Thanks! (Demo mode — connect Supabase to save subscribers.)"; nf.reset(); return; }
       try {
-        const r = await fetch(API + "subscribers", { method: "POST", headers: { ...HEAD, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ email }) });
+        const r = await fetch(API + "subscribers", { method: "POST", headers: { ...HEAD, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify({ site: SITE, email }) });
         if (!r.ok && r.status !== 409) throw new Error(await r.text());
         nm.className = "form-msg ok"; nm.textContent = "You're on the list — see you soon!"; nf.reset();
       } catch (err) { console.error(err); nm.className = "form-msg err"; nm.textContent = "Couldn't subscribe right now. Please try again."; }
