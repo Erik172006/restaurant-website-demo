@@ -182,3 +182,12 @@ code { background: #f3ece4; padding: 1px 6px; border-radius: 5px; font-size: .86
 .where b{min-width:190px}.where span{color:var(--muted,#6b6b6b)}
 .row-item.wait{background:#fff8ee;border-left:4px solid #e8a33d}
 .tabs2{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+
+.linkpick{display:flex;gap:8px;flex-wrap:wrap}.linkpick select{flex:0 0 auto;min-width:170px}.linkpick input{flex:1;min-width:160px}
+.lay-item .lay-ctl{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}
+.lay-var select{margin-left:6px}
+.lay-fields{margin-top:10px;background:#faf7f2;border-radius:10px;padding:8px 14px 4px}
+.lay-fields summary{cursor:pointer;font-weight:600;padding:6px 0}
+.lay-fields .field{margin:10px 0}
+.lay-add{margin-top:14px}.lay-add select{padding:10px 14px;border-radius:10px;border:1.5px dashed #b9ada0;background:#fff}
+.lay-item.off{opacity:.6}

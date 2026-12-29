@@ -419,6 +419,10 @@ grant insert on public.reviews, public.inquiries to anon;
 grant select, insert, update, delete on public.team_members, public.reviews, public.inquiries to authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 
+-- Two buttons per home slide (the second one is optional)
+alter table public.slides add column if not exists cta2_label text not null default '';
+alter table public.slides add column if not exists cta2_link  text not null default '';
+
 -- =====================================================================
 --  Starter content (only added when the tables are empty)
 -- =====================================================================

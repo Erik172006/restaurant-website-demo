@@ -80,8 +80,20 @@ grant insert on public.reviews, public.inquiries to anon;
 grant select, insert, update, delete on public.team_members, public.reviews, public.inquiries to authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 
+-- Two buttons per home slide (the second one is optional)
+alter table public.slides add column if not exists cta2_label text not null default '';
+alter table public.slides add column if not exists cta2_link  text not null default '';
+
 -- new text settings for the Saltwater site (keeps anything you already changed)
 update public.settings set data = '{"private_title":"Your celebration, on the water","private_text":"Our covered deck seats up to 40 guests and our raw bar can be reserved for cocktail parties of 60. Tell us about your birthday, rehearsal dinner or company dinner and we will build a menu around it.","private_capacity":"Seats 40 · Cocktails for 60","gift_text":"Give someone an evening of oysters, grilled fish and a table by the water. Gift cards never expire and can be used on food and drinks.","gift_amounts":"50, 100, 150, 250","stat1_number":"12","stat1_label":"Years on the pier","stat2_number":"6","stat2_label":"Boats we buy from","stat3_number":"40","stat3_label":"Seats on the deck"}'::jsonb || data where site = 'saltwater';
+
+-- second button on each Saltwater home slide (only where it is still empty)
+update public.slides set cta2_label = 'Reserve a table', cta2_link = '#reserve' where site = 'saltwater' and cta2_label = '' and cta_link = '#menu';
+update public.slides set cta2_label = 'See the menu', cta2_link = '#menu' where site = 'saltwater' and cta2_label = '' and cta_link <> '#menu';
+
+-- website addresses (used by "View site" in the admin panel); only filled in where empty
+update public.sites set url = 'https://erik172006.github.io/saltwater-demo/' where slug = 'saltwater' and coalesce(url, '') = '';
+update public.sites set url = 'https://erik172006.github.io/restaurant-website-demo/' where slug = 'ember' and coalesce(url, '') = '';
 
 do $seed$
 begin

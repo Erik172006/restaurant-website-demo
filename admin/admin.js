@@ -27,6 +27,7 @@
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
     team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a6 6 0 013.5 6"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
+    layout: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><rect x="3" y="11" width="11" height="9" rx="1.5"/><rect x="16" y="11" width="5" height="9" rx="1.5"/>',
     chef: '<path d="M7 14a4 4 0 11.8-7.9A4 4 0 0116 6a4 4 0 011 8v6H7z"/><path d="M7 17h10"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
     gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8s-1-4-4-4a2 2 0 000 4M12 8s1-4 4-4a2 2 0 010 4"/>',
@@ -44,6 +45,8 @@
     { id: "gallery", label: "Gallery", icon: "img" },
     { id: "crew", label: "Chef & team photos", icon: "chef" },
     { id: "reviews", label: "Guest reviews", icon: "chat" },
+    { grp: "Design", manager: true },
+    { id: "layout", label: "Page layout & looks", icon: "layout", manager: true },
     { grp: "Restaurant", manager: true },
     { id: "settings", label: "Restaurant info", icon: "cog", manager: true },
     { id: "subscribers", label: "Mailing list", icon: "mail", manager: true },
@@ -125,7 +128,7 @@
             : `<a data-p="${p.id}" href="#/${p.id}">${svg(p.icon)}<span>${p.label}</span>${p.id === "reservations" ? '<span class="badge" id="newBadge" hidden></span>' : p.id === "requests" ? '<span class="badge" id="reqBadge" hidden></span>' : p.id === "reviews" ? '<span class="badge" id="revBadge" hidden></span>' : ""}</a>`).join("")}</nav>
           <div class="me">
             <b>${esc(me.full_name || me.email)}</b><span class="role ${me.role}">${me.role}</span>
-            <div class="row"><a class="btn sm" href="${esc(curSite().url || "../")}" target="_blank" rel="noopener">View site ↗</a><button class="btn sm" id="logout">Log out</button></div>
+            <div class="row">${curSite().url ? `<a class="btn sm" id="viewSite" href="${esc(curSite().url)}" target="_blank" rel="noopener">View site ↗</a>` : isOwner() ? `<button class="btn sm" id="viewSite" title="Add this website's address first">Set site address</button>` : ""}<button class="btn sm" id="logout">Log out</button></div>
           </div>
         </aside>
         <main class="main" id="view"></main>
@@ -133,6 +136,7 @@
     $("#logout").onclick = logout;
     $("#siteSel").onchange = (e) => { SITE = e.target.value; try { localStorage.setItem(LSK, SITE); } catch (x) {} renderShell(); route(); };
     if ($("#siteAdd")) { $("#siteAdd").onclick = () => siteForm(); $("#siteEdit").onclick = () => siteForm(curSite()); }
+    if ($("#viewSite") && $("#viewSite").tagName === "BUTTON") $("#viewSite").onclick = () => siteForm(curSite());
     $("#navT").onclick = () => $("#app").classList.toggle("nav-open");
     $("#nav").addEventListener("click", () => $("#app").classList.remove("nav-open"));
     $("#app").addEventListener("click", (e) => { if (e.target.id === "app") $("#app").classList.remove("nav-open"); });
@@ -198,6 +202,17 @@
   async function q(promise) { const { data, error } = await promise; if (error) throw error; return data; }
 
   /* ============================ MODAL FORM ============================ */
+  /* "Button goes to": pick one of the website's pages, or type any web address */
+  const LINK_OPTS = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "About us"], ["#events", "Events"], ["#gallery", "Gallery"], ["#private", "Private dining"], ["#gift", "Gift cards"], ["#visit", "Hours & location"], ["", "No link"], ["__other", "Other web address…"]];
+  const linkPick = (name, value) => {
+    const v = String(value ?? ""), known = LINK_OPTS.some(([k]) => k === v && k !== "__other");
+    return `<div class="linkpick" data-lp><select data-lps aria-label="Goes to">${LINK_OPTS.map(([k, l]) => `<option value="${k}" ${(known ? k === v : k === "__other") ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <input name="${esc(name)}" data-lpi value="${esc(v)}" placeholder="https://…" ${known ? "hidden" : ""} /></div>`;
+  };
+  const wireLinks = (root) => $$("[data-lp]", root).forEach((box) => {
+    const sl = $("[data-lps]", box), inp = $("[data-lpi]", box);
+    sl.addEventListener("change", () => { if (sl.value === "__other") { inp.hidden = false; inp.value = ""; inp.focus(); } else { inp.hidden = true; inp.value = sl.value; inp.dispatchEvent(new Event("input", { bubbles: true })); } });
+  });
   function openForm({ title, fields, values = {}, saveLabel = "Save", onSave }) {
     const bg = document.createElement("div"); bg.className = "modal-bg";
     const input = (f) => {
@@ -211,6 +226,7 @@
             <img class="img-prev" data-prev="${f.k}" src="${esc(v)}" alt="" onerror="this.removeAttribute('src')" />
             <div class="img-ctrl"><span class="btn upload-btn">⬆ Upload photo<input type="file" accept="image/*" data-up="${f.k}" /></span>
             <input name="${f.k}" value="${esc(v)}" placeholder="…or paste an image link (https://…)" /><small data-st="${f.k}">${f.hint || "JPG/PNG. Big photos are resized automatically."}</small></div></div></div>`;
+        case "link": return `<div class="field"><span>${f.label}</span>${linkPick(f.k, v)}${f.hint ? `<small>${f.hint}</small>` : ""}</div>`;
         case "tags": return `<label class="field"><span>${f.label}</span><input name="${f.k}" value="${esc((v || []).join(", "))}" placeholder="${f.placeholder || ""}" />${f.hint ? `<small>${f.hint}</small>` : ""}</label>`;
         default: return `<label class="field"><span>${f.label}</span><input name="${f.k}" type="${f.type || "text"}" value="${esc(v)}" ${f.step ? `step="${f.step}"` : ""} placeholder="${esc(f.placeholder || "")}" ${req} />${f.hint ? `<small>${f.hint}</small>` : ""}</label>`;
       }
@@ -232,6 +248,7 @@
     bg.addEventListener("mousedown", (e) => { if (e.target === bg) close(); });
     setTimeout(() => { const first = $("input:not([type=file]):not([type=checkbox]), textarea, select", form); first && first.focus(); }, 50);
 
+    wireLinks(bg);
     $$("[data-up]", bg).forEach((inp) => inp.onchange = async () => {
       const k = inp.dataset.up, file = inp.files[0]; if (!file) return;
       const st = $(`[data-st="${k}"]`, bg); st.textContent = "Uploading…"; $("[data-save]", bg).disabled = true;
@@ -311,6 +328,7 @@
         <div class="kpi"><div class="n">${subs.count ?? "—"}</div><div class="l">Mailing list subscribers</div></div>
       </div>
       <div class="card guide"><h2>Where do I change…?</h2><div class="where">
+        <div><b>Design of any page</b><span>Order, show/hide and look of every block → <a href="#/layout">Page layout &amp; looks</a></span></div>
         <div><b>Home page</b><span>Photos &amp; headlines → <a href="#/slides">Home slides</a> · Welcome text → <a href="#/settings">Restaurant info</a></span></div>
         <div><b>Menu page</b><span><a href="#/menu">Menu</a> (dishes, prices, photos, sold out)</span></div>
         <div><b>About us page</b><span>Story &amp; numbers → <a href="#/settings">Restaurant info</a> · People → <a href="#/crew">Chef &amp; team photos</a> · Reviews → <a href="#/reviews">Guest reviews</a></span></div>
@@ -493,15 +511,15 @@
 
   VIEWS.slides = simpleList({
     table: "slides", title: "Home slides", sub: "The big rotating photos at the top of the home page. Use wide, bright photos (landscape).", addLabel: "+ Add slide",
-    newDefaults: { active: true, cta_label: "Reserve a table", cta_link: "#reserve" },
+    newDefaults: { active: true, cta_label: "Reserve a table", cta_link: "#reserve", cta2_label: "See the menu", cta2_link: "#menu" },
     fields: [
       { k: "image_url", label: "Photo", type: "image", hint: "Wide landscape photo, at least 1600px wide looks best." },
       { k: "title", label: "Headline", required: true, placeholder: "e.g. Delicious Food. Great Wine." },
       { k: "subtitle", label: "Text under the headline", type: "textarea", rows: 2 },
-      { k: "cta_label", label: "Button text", half: true, placeholder: "Reserve a table" },
-      { k: "cta_link", label: "Button goes to", type: "select", half: true, options: [
-        { value: "#reserve", label: "Reservations" }, { value: "#menu", label: "Menu" }, { value: "#events", label: "Events" },
-        { value: "#gallery", label: "Gallery" }, { value: "#visit", label: "Location & hours" }, { value: "#about", label: "Our story" }] },
+      { k: "cta_label", label: "Button 1 text", placeholder: "Reserve a table", hint: "Empty text removes the button." },
+      { k: "cta_link", label: "Button 1 goes to", type: "link" },
+      { k: "cta2_label", label: "Button 2 text", placeholder: "See the menu", hint: "Optional second button. Empty text removes it." },
+      { k: "cta2_link", label: "Button 2 goes to", type: "link" },
       { k: "active", label: "Show this slide", type: "checkbox", def: true },
     ],
     rowHTML: (r) => `<img class="thumb" style="width:96px" src="${esc(r.image_url)}" alt="" onerror="this.style.visibility='hidden'"><div class="row-main"><div class="row-title">${esc(r.title)} ${r.active ? "" : '<span class="pill hidden">hidden</span>'}</div><div class="row-sub">${esc(r.subtitle)}</div></div>`,
@@ -597,6 +615,82 @@
     };
   };
 
+  /* ---------- Page layout & looks: choose the blocks (widgets) of each page ---------- */
+  VIEWS.layout = async (v) => {
+    const META = window.SW_LAYOUT;
+    if (!META) { v.innerHTML = top("Page layout & looks", "Layout file missing.") + '<div class="empty">layout-meta.js did not load.</div>'; return; }
+    const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+    const saved = (row?.data?.layout && typeof row.data.layout === "object") ? row.data.layout : {};
+    const layout = JSON.parse(JSON.stringify(saved));
+    let page = (v._layoutPage && META.pages[v._layoutPage]) ? v._layoutPage : "home", dirty = false;
+    const std = (p) => JSON.parse(JSON.stringify(META.pages[p].def));
+    const list = () => (layout[page] = layout[page] || std(page));
+    const MULTI = ["textblock", "cta", "marquee", "gallerystrip"];
+    const siteUrl = () => (curSite().url || "").replace(/\/?$/, "/");
+    function draw() {
+      const items = list();
+      const free = Object.keys(META.widgets).filter((k) => MULTI.includes(k) || !items.some((o) => o.w === k));
+      v.innerHTML = top("Page layout & looks", "Choose which blocks each page has, in what order, and how they look. Press Save to publish. This works for websites built with the new design (Saltwater).",
+        `${curSite().url ? `<a class="btn" target="_blank" rel="noopener" href="${esc(siteUrl() + META.pages[page].url)}">View this page ↗</a>` : ""}<button class="btn" id="lReset">Reset page to standard</button><button class="btn primary" id="lSave" ${dirty ? "" : "disabled"}>Save</button>`) +
+        `<div class="tabs2">${Object.entries(META.pages).map(([k, p]) => `<button class="btn sm ${k === page ? "primary" : ""}" data-pg="${k}">${esc(p.label)}</button>`).join("")}</div>
+        <div class="list lay" id="lst">${items.map((o, i) => { const m = META.widgets[o.w]; if (!m) return "";
+          const flds = Object.entries(m.fields || {});
+          return `<div class="row-item lay-item ${o.off ? "off" : ""}" data-i="${i}">
+            <div class="row-main"><div class="row-title">${esc(m.label)} ${o.off ? '<span class="pill hidden">hidden</span>' : ""}</div><div class="row-sub">${esc(m.desc)}</div>
+              <div class="lay-ctl">
+                <label class="check"><input type="checkbox" data-f="show" ${o.off ? "" : "checked"}> Show</label>
+                ${m.variants ? `<label class="lay-var">Look <select data-f="v">${m.variants.map(([k, l]) => `<option value="${k}" ${(o.v || m.variants[0][0]) === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : ""}
+                ${o.w === "hero" ? '<a class="btn sm" href="#/slides">Edit photos & buttons</a>' : ""}${o.w === "team" ? '<a class="btn sm" href="#/crew">Edit people</a>' : ""}${o.w === "reviews" ? '<a class="btn sm" href="#/reviews">Approve reviews</a>' : ""}
+              </div>
+              ${flds.length ? `<details class="lay-fields"><summary>Change text &amp; buttons</summary>${flds.map(([k, f]) => { const cur = o[k] !== undefined ? o[k] : f.def;
+                return f.link ? `<div class="field"><span>${esc(f.label)}</span>${linkPick(k, cur)}</div>`
+                  : `<label class="field"><span>${esc(f.label)}</span>${f.long ? `<textarea data-k="${k}" rows="3">${esc(cur)}</textarea>` : `<input data-k="${k}" value="${esc(cur)}" />`}</label>`; }).join("")}</details>` : ""}
+            </div>
+            <div class="row-acts"><button class="btn sm" data-act="up" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move up">↑</button><button class="btn sm" data-act="down" data-i="${i}" ${i === items.length - 1 ? "disabled" : ""} aria-label="Move down">↓</button><button class="btn sm danger" data-act="rm" data-i="${i}" title="Remove this block">Remove</button></div></div>`; }).join("")}</div>
+        <div class="lay-add"><select id="addW"><option value="">+ Add a block to this page…</option>${free.map((k) => `<option value="${k}">${esc(META.widgets[k].label)}</option>`).join("")}</select></div>`;
+      wireLinks(v);
+    }
+    const mark = () => { dirty = true; const b = $("#lSave"); if (b) b.disabled = false; };
+    draw();
+    const tok = (v._layoutTok = {}), live = () => v._layoutTok === tok && !!v.querySelector("#addW");
+    v.onclick = async (e) => {
+      if (!live()) return;
+      const pg = e.target.closest("[data-pg]");
+      if (pg) { if (dirty && !(await confirmBox("You have unsaved changes on this page list. Switch anyway? (They are kept until you leave this screen.)"))) return; page = pg.dataset.pg; v._layoutPage = page; draw(); return; }
+      const b = e.target.closest("button[data-act]");
+      if (b) {
+        const i = +b.dataset.i, items = list(), a = b.dataset.act;
+        if (a === "up" && i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]];
+        if (a === "down" && i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]];
+        if (a === "rm") items.splice(i, 1);
+        mark(); draw(); return;
+      }
+      if (e.target.id === "lReset") { if (!(await confirmBox("Put this page back to the standard layout?"))) return; delete layout[page]; mark(); draw(); }
+      if (e.target.id === "lSave") {
+        try {
+          const fresh = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+          await q(sb.from("settings").upsert({ site: SITE, data: { ...(fresh?.data || {}), layout }, updated_at: new Date().toISOString() }));
+          dirty = false; toast("Saved. The website shows the new layout now."); draw();
+        } catch (err) { toast(nice(err), true); }
+      }
+    };
+    const upd = (el) => {
+      const box = el.closest("[data-i]"); if (!box) return; const o = list()[+box.dataset.i]; if (!o) return;
+      if (el.dataset.f === "show") { o.off = !el.checked; if (!o.off) delete o.off; box.classList.toggle("off", o.off === true); }
+      else if (el.dataset.f === "v") o.v = el.value;
+      else if (el.dataset.k) o[el.dataset.k] = el.value;
+      else if (el.dataset.lpi !== undefined) o[el.name] = el.value;
+      else return;
+      mark();
+    };
+    v.onchange = (e) => {
+      if (!live()) return;
+      if (e.target.id === "addW") { if (!e.target.value) return; list().push({ w: e.target.value }); mark(); draw(); return; }
+      if (e.target.matches("[data-lps]")) return; upd(e.target);
+    };
+    v.oninput = (e) => { if (live() && e.target.matches("[data-k],[data-lpi]")) upd(e.target); };
+  };
+
   /* ---------- Settings ---------- */
   const SETTINGS = [
     ["Basics", [
@@ -625,6 +719,9 @@
       { k: "facebook_rating", label: "Facebook rating", half: true }, { k: "facebook_reviews", label: "Facebook votes", half: true },
       { k: "award", label: "Award / badge text" },
       { k: "facebook_url", label: "Facebook page link" }, { k: "tripadvisor_url", label: "TripAdvisor link" }, { k: "instagram_url", label: "Instagram link" },
+    ]],
+    ["Questions & answers", [
+      { k: "faq", label: "Questions and answers", type: "textarea", rows: 7, hint: "One per line, like this: Do you take walk-ins? | Yes, we seat walk-ins when tables are free. (Used by the “Questions & answers” block. Empty = standard questions.)" },
     ]],
     ["Menu page intro", [
       { k: "menu_intro", label: "Sentence under “The menu” title", type: "textarea", rows: 2 },
