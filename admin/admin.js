@@ -30,9 +30,67 @@
     layout: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><rect x="3" y="11" width="11" height="9" rx="1.5"/><rect x="16" y="11" width="5" height="9" rx="1.5"/>',
     chef: '<path d="M7 14a4 4 0 11.8-7.9A4 4 0 0116 6a4 4 0 011 8v6H7z"/><path d="M7 17h10"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8s-1-4-4-4a2 2 0 000 4M12 8s1-4 4-4a2 2 0 010 4"/>',
   };
   const svg = (k) => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
+
+  /* What each admin section changes / where it shows on the website (the "?" notes) */
+  const HELP = {
+    dashboard: "Your starting point: new bookings, today's guests and shortcuts. Nothing here changes the website.",
+    reservations: "Table requests that guests send from the website's booking form. Confirm or decline them here. Confirming can also email the guest.",
+    requests: "Private dining and gift card enquiries sent from the Private dining & gifts page. Mark them as contacted or done.",
+    menu: "The dishes and prices on the Menu page, and the menu cards on the home page. Tick “sold out” to grey a dish out. Tag a dish “signature” to show it in House favorites.",
+    slides: "The big rotating photos at the top of the home page. Each has a headline, a short text and up to two buttons.",
+    events: "Shown on the Events page and in the short “What's on” list on the home page. Past events hide by themselves.",
+    gallery: "Photos on the Gallery page and in the photo strips on other pages. The first photo is shown largest.",
+    crew: "The people in the Chef & team block on the About us page: photo, name, role and a short bio.",
+    reviews: "Guest reviews. Reviews that guests write on the website wait here until you approve them. Only approved reviews are shown.",
+    layout: "Choose which blocks each page has, their order and how they look. The website changes when you press Save.",
+    nav: "The menu at the top of every page, and the Explore links in the footer. Change the words, choose where each one goes, add or remove items.",
+    settings: "Text and contact details used all over the website: name, story, opening hours, address, links and booking settings.",
+    subscribers: "People who joined from the website footer. Send them news, event invitations and promotions from here.",
+    history: "Every change saved on this website, with who made it and when. Undo a single change, or restore the website to how it was before a moment. Each website has its own separate list.",
+    team: "Who can log in to this admin panel, and invite links for new team members.",
+    account: "Your own name and password.",
+  };
+  const GROUP_HELP = {
+    "Basics": "The name and tagline appear in the header, the footer, the browser tab and search results.",
+    "Announcement bar (top of the website)": "A coloured strip above the header on every page. Tick “Show” to display it, untick to hide it.",
+    "Our story": "Shown in the story section (About us page, welcome block on the home page).",
+    "Contact & hours": "Shown in the footer, the hours & map section, the quick-facts boxes, the booking page and confirmation emails.",
+    "Reviews & links": "Rating badges and social links shown in the reviews area and the footer.",
+    "Questions & answers": "Fills the “Questions & answers” block.",
+    "Menu page intro": "The sentence under the title of the Menu page.",
+    "About page numbers": "The three big numbers on the About us page.",
+    "Private dining & gift cards": "Texts on the Private dining & gift cards page. Requests arrive in “Party & gift requests”.",
+    "Menu & reservations": "How guests book: the built-in form, or a link to an outside booking page (Cal.com, OpenTable…).",
+  };
+  const WIDGET_HELP = {
+    hero: "Appears at the very top of the page. Photos, headlines and buttons are edited in Home slides.",
+    pagehero: "The dark title banner at the top of an inner page. Change its words under “Change text & buttons”.",
+    marquee: "A moving line of short phrases. Separate the phrases with commas.",
+    welcome: "A short welcome with two photos. The story text comes from Restaurant info → Our story.",
+    categories: "One card for each menu section. Sections and dishes come from Menu.",
+    favorites: "Shows the dishes you tagged “signature” in Menu.",
+    events: "The next few events from Events.",
+    eventsfull: "Every upcoming event from Events.",
+    reviews: "Approved reviews from Guest reviews, plus a “Write a review” button for visitors.",
+    team: "People from Chef & team photos.",
+    story: "The full story from Restaurant info → Our story, with the highlights list.",
+    stats: "Three big numbers from Restaurant info → About page numbers.",
+    gallerystrip: "A few photos from Gallery with a button to see them all.",
+    gallery: "All photos from Gallery with a full-screen viewer.",
+    glance: "Four quick-fact boxes built from the hours, address and phone in Restaurant info.",
+    faq: "Questions and answers from Restaurant info → Questions & answers.",
+    visit: "Opening hours, address and a map, from Restaurant info.",
+    cta: "A coloured banner. Its heading, text and two buttons are edited here, under “Change text & buttons”.",
+    textblock: "Your own heading, text and optional button, edited here. Add as many as you like.",
+    menu: "The full menu with tabs, search and diet filters, from Menu.",
+    reserve: "The booking form. Opening hours come from Restaurant info; bookings arrive in Reservations.",
+    private: "The private dining and gift card forms. Texts: Restaurant info → Private dining & gift cards. Requests arrive in Party & gift requests.",
+  };
+  const classic = () => curSite().slug === "ember";   // Ember & Olive keeps the classic one-page design with fixed sections
 
   const PAGES = [
     { id: "dashboard", label: "Dashboard", icon: "home" },
@@ -47,9 +105,11 @@
     { id: "reviews", label: "Guest reviews", icon: "chat" },
     { grp: "Design", manager: true },
     { id: "layout", label: "Page layout & looks", icon: "layout", manager: true },
+    { id: "nav", label: "Header menu", icon: "menu", manager: true },
     { grp: "Restaurant", manager: true },
     { id: "settings", label: "Restaurant info", icon: "cog", manager: true },
-    { id: "subscribers", label: "Mailing list", icon: "mail", manager: true },
+    { id: "subscribers", label: "Mailing list & messages", icon: "mail", manager: true },
+    { id: "history", label: "Activity & rollback", icon: "clock", manager: true },
     { id: "team", label: "Team & invites", icon: "team", manager: true },
     { grp: "You" },
     { id: "account", label: "My account", icon: "user" },
@@ -125,7 +185,7 @@
             ${isOwner() ? `<div class="siteBtns"><button class="btn sm" id="siteAdd">+ Add website</button><button class="btn sm" id="siteEdit">Edit</button></div>` : ""}</div></div>
           <nav id="nav">${PAGES.filter((p) => !p.manager || isManager()).map((p) => p.grp
             ? `<div class="grp">${p.grp}</div>`
-            : `<a data-p="${p.id}" href="#/${p.id}">${svg(p.icon)}<span>${p.label}</span>${p.id === "reservations" ? '<span class="badge" id="newBadge" hidden></span>' : p.id === "requests" ? '<span class="badge" id="reqBadge" hidden></span>' : p.id === "reviews" ? '<span class="badge" id="revBadge" hidden></span>' : ""}</a>`).join("")}</nav>
+            : `<a data-p="${p.id}" href="#/${p.id}" title="${esc((HELP[p.id] || "").split(". ")[0])}">${svg(p.icon)}<span>${p.label}</span>${p.id === "reservations" ? '<span class="badge" id="newBadge" hidden></span>' : p.id === "requests" ? '<span class="badge" id="reqBadge" hidden></span>' : p.id === "reviews" ? '<span class="badge" id="revBadge" hidden></span>' : ""}</a>`).join("")}</nav>
           <div class="me">
             <b>${esc(me.full_name || me.email)}</b><span class="role ${me.role}">${me.role}</span>
             <div class="row">${curSite().url ? `<a class="btn sm" id="viewSite" href="${esc(curSite().url)}" target="_blank" rel="noopener">View site ↗</a>` : isOwner() ? `<button class="btn sm" id="viewSite" title="Add this website's address first">Set site address</button>` : ""}<button class="btn sm" id="logout">Log out</button></div>
@@ -193,20 +253,27 @@
     const page = PAGES.find((p) => p.id === id);
     if (!page || (page.manager && !isManager())) id = "dashboard";
     $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.p === id));
+    PAGE_ID = id;
     const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
     VIEWS[id](v).catch((err) => { console.error(err); v.innerHTML = `<div class="card"><b>Could not load this page.</b><p class="msg err">${esc(nice(err))}</p></div>`; });
     scrollTo(0, 0);
   }
 
-  const top = (title, sub = "", acts = "") => `<div class="topbar"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="acts">${acts}</div></div>`;
+  let PAGE_ID = "dashboard";
+  const tip = (txt) => `<span class="help" tabindex="0" role="note" aria-label="${esc(txt)}" data-tip="${esc(txt)}">?</span>`;
+  const top = (title, sub = "", acts = "") => `<div class="topbar"><div><h1>${title}${HELP[PAGE_ID] ? tip(HELP[PAGE_ID]) : ""}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="acts">${acts}</div></div>`;
   async function q(promise) { const { data, error } = await promise; if (error) throw error; return data; }
 
   /* ============================ MODAL FORM ============================ */
   /* "Button goes to": pick one of the website's pages, or type any web address */
-  const LINK_OPTS = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "About us"], ["#events", "Events"], ["#gallery", "Gallery"], ["#private", "Private dining"], ["#gift", "Gift cards"], ["#visit", "Hours & location"], ["", "No link"], ["__other", "Other web address…"]];
+  const LINKS_LAGOON = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "About us"], ["#events", "Events"], ["#gallery", "Gallery"], ["#private", "Private dining"], ["#gift", "Gift cards"], ["#visit", "Hours & location"], ["#home", "Home"]];
+  const LINKS_CLASSIC = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "Our story"], ["#experience", "The experience"], ["#signatures", "Signature dishes"], ["#events", "Events"], ["#gallery", "Gallery"], ["#reviews", "Reviews"], ["#faq", "Questions & answers"], ["#visit", "Hours & location"], ["#home", "Top of the page"]];
+  const linkList = () => (classic() ? LINKS_CLASSIC : LINKS_LAGOON);
+  let LINK_EXTRA = [];   // extra "a block on a page" choices (header menu editor only)
   const linkPick = (name, value) => {
-    const v = String(value ?? ""), known = LINK_OPTS.some(([k]) => k === v && k !== "__other");
-    return `<div class="linkpick" data-lp><select data-lps aria-label="Goes to">${LINK_OPTS.map(([k, l]) => `<option value="${k}" ${(known ? k === v : k === "__other") ? "selected" : ""}>${l}</option>`).join("")}</select>
+    const v = String(value ?? ""), all = [...linkList(), ...LINK_EXTRA.map((g) => g.items).flat()], known = all.some(([k]) => k === v) || v === "";
+    const opt = ([k, l]) => `<option value="${esc(k)}" ${v === k ? "selected" : ""}>${esc(l)}</option>`;
+    return `<div class="linkpick" data-lp><select data-lps aria-label="Goes to">${linkList().map(opt).join("")}${LINK_EXTRA.map((g) => `<optgroup label="${esc(g.label)}">${g.items.map(opt).join("")}</optgroup>`).join("")}<option value="" ${v === "" ? "selected" : ""}>No link</option><option value="__other" ${known ? "" : "selected"}>Other web address…</option></select>
       <input name="${esc(name)}" data-lpi value="${esc(v)}" placeholder="https://…" ${known ? "hidden" : ""} /></div>`;
   };
   const wireLinks = (root) => $$("[data-lp]", root).forEach((box) => {
@@ -328,6 +395,9 @@
         <div class="kpi"><div class="n">${subs.count ?? "—"}</div><div class="l">Mailing list subscribers</div></div>
       </div>
       <div class="card guide"><h2>Where do I change…?</h2><div class="where">
+        <div><b>Top menu (header)</b><span>Words, order and where each item goes → <a href="#/nav">Header menu</a></span></div>
+        <div><b>News & promotions to guests</b><span>Write and send emails → <a href="#/subscribers">Mailing list &amp; messages</a></span></div>
+        <div><b>Made a mistake?</b><span>See every change and undo it → <a href="#/history">Activity &amp; rollback</a></span></div>
         <div><b>Design of any page</b><span>Order, show/hide and look of every block → <a href="#/layout">Page layout &amp; looks</a></span></div>
         <div><b>Home page</b><span>Photos &amp; headlines → <a href="#/slides">Home slides</a> · Welcome text → <a href="#/settings">Restaurant info</a></span></div>
         <div><b>Menu page</b><span><a href="#/menu">Menu</a> (dishes, prices, photos, sold out)</span></div>
@@ -619,6 +689,12 @@
   VIEWS.layout = async (v) => {
     const META = window.SW_LAYOUT;
     if (!META) { v.innerHTML = top("Page layout & looks", "Layout file missing.") + '<div class="empty">layout-meta.js did not load.</div>'; return; }
+    if (classic()) {
+      v.innerHTML = top("Page layout & looks", "") + `<div class="card"><h2>${esc(curSite().name)} uses the classic one-page design</h2>
+        <p style="margin:0 0 10px">Its sections (story, menu, events, gallery, reviews, questions, booking, visit) are built into the page and always appear in this order, so there is no block editor here yet.</p>
+        <p style="margin:0">You can still change everything inside the sections (<a href="#/menu">Menu</a>, <a href="#/events">Events</a>, <a href="#/settings">Restaurant info</a>…) and the top menu in <a href="#/nav">Header menu</a>. Websites built with the newer design (like Saltwater) have the full block editor.</p></div>`;
+      return;
+    }
     const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
     const saved = (row?.data?.layout && typeof row.data.layout === "object") ? row.data.layout : {};
     const layout = JSON.parse(JSON.stringify(saved));
@@ -636,7 +712,7 @@
         <div class="list lay" id="lst">${items.map((o, i) => { const m = META.widgets[o.w]; if (!m) return "";
           const flds = Object.entries(m.fields || {});
           return `<div class="row-item lay-item ${o.off ? "off" : ""}" data-i="${i}">
-            <div class="row-main"><div class="row-title">${esc(m.label)} ${o.off ? '<span class="pill hidden">hidden</span>' : ""}</div><div class="row-sub">${esc(m.desc)}</div>
+            <div class="row-main"><div class="row-title">${esc(m.label)}${WIDGET_HELP[o.w] ? tip(WIDGET_HELP[o.w]) : ""} ${o.off ? '<span class="pill hidden">hidden</span>' : ""}</div><div class="row-sub">${esc(m.desc)}</div>
               <div class="lay-ctl">
                 <label class="check"><input type="checkbox" data-f="show" ${o.off ? "" : "checked"}> Show</label>
                 ${m.variants ? `<label class="lay-var">Look <select data-f="v">${m.variants.map(([k, l]) => `<option value="${k}" ${(o.v || m.variants[0][0]) === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : ""}
@@ -689,6 +765,130 @@
       if (e.target.matches("[data-lps]")) return; upd(e.target);
     };
     v.oninput = (e) => { if (live() && e.target.matches("[data-k],[data-lpi]")) upd(e.target); };
+  };
+
+
+  /* ---------- Header menu ---------- */
+  VIEWS.nav = async (v) => {
+    const META = window.SW_LAYOUT;
+    const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+    const defItems = classic() ? [["Menu", "#menu"], ["Our Story", "#about"], ["Events", "#events"], ["Gallery", "#gallery"], ["Visit", "#visit"]] : [["Menu", "#menu"], ["About us", "#about"], ["Events", "#events"], ["Gallery", "#gallery"], ["Private & gifts", "#private"]];
+    const std = () => ({ items: defItems.map(([label, link]) => ({ label, link })), cta: { show: true, label: classic() ? "Reserve" : "Reserve a table", link: "#reserve" } });
+    const saved = row?.data?.nav;
+    const nav = saved && Array.isArray(saved.items) ? JSON.parse(JSON.stringify(saved)) : std();
+    nav.cta = { ...std().cta, ...(nav.cta || {}) };
+    // "a block on a page" choices (Saltwater-style websites): every block of every page
+    if (!classic() && META) {
+      const lay = row?.data?.layout || {};
+      LINK_EXTRA = Object.entries(META.pages).map(([pk, pg]) => ({ label: "On the " + pg.label + " page", items: (Array.isArray(lay[pk]) ? lay[pk] : pg.def).filter((o) => META.widgets[o.w]).map((o) => ["#" + pk + "/" + o.w, pg.label + " › " + META.widgets[o.w].label]) })).filter((g) => g.items.length);
+    } else LINK_EXTRA = [];
+    let dirty = false;
+    const tok = (v._navTok = {}), live = () => v._navTok === tok && !!v.querySelector("#nSave");
+    function draw() {
+      v.innerHTML = top("Header menu", `The top menu of ${esc(curSite().name)}. Press Save to publish.`,
+        `<button class="btn" id="nReset">Reset to standard menu</button><button class="btn primary" id="nSave" ${dirty ? "" : "disabled"}>Save</button>`) + `
+        <div class="card navprev"><span class="muted">Preview</span><div class="np">${nav.items.filter((i) => i.label.trim()).map((i) => `<span>${esc(i.label)}</span>`).join("") || "<i>no items</i>"}${nav.cta.show && nav.cta.label ? `<b>${esc(nav.cta.label)}</b>` : ""}</div></div>
+        <div class="list" id="nl">${nav.items.map((it, i) => `<div class="row-item nav-item" data-i="${i}">
+          <div class="row-main"><div class="nav-grid"><label class="field"><span>Text in the menu${i === 0 ? tip("The words visitors see. An item with empty text is not shown.") : ""}</span><input data-k="label" value="${esc(it.label)}" maxlength="40" /></label>
+          <div class="field"><span>Opens${i === 0 ? tip("A page, a block on a page (the website scrolls to it), or any web address. If the visitor is already on that page, it just scrolls.") : ""}</span>${linkPick("link", it.link)}</div></div></div>
+          <div class="row-acts"><button class="btn sm" data-act="up" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move up">↑</button><button class="btn sm" data-act="down" data-i="${i}" ${i === nav.items.length - 1 ? "disabled" : ""} aria-label="Move down">↓</button><button class="btn sm danger" data-act="rm" data-i="${i}">Remove</button></div></div>`).join("") || '<div class="empty">The menu is empty. Add an item below.</div>'}</div>
+        <div class="lay-add"><button class="btn" id="nAdd">+ Add menu item</button></div>
+        <div class="card"><h2>Menu button${tip("The coloured button at the right end of the header. Use it for “Reserve a table” or an offer. Untick to remove it.")}</h2>
+          <label class="check"><input type="checkbox" id="cShow" ${nav.cta.show ? "checked" : ""}> Show the button</label>
+          <div class="nav-grid" style="margin-top:12px"><label class="field"><span>Button text</span><input id="cLabel" value="${esc(nav.cta.label)}" maxlength="30" /></label>
+          <div class="field"><span>Button opens</span>${linkPick("ctaLink", nav.cta.link)}</div></div></div>`;
+      wireLinks(v);
+    }
+    const mark = () => { dirty = true; const b = $("#nSave"); if (b) b.disabled = false; const pv = $(".np", v); if (pv) pv.innerHTML = nav.items.filter((i) => i.label.trim()).map((i) => `<span>${esc(i.label)}</span>`).join("") + (nav.cta.show && nav.cta.label ? `<b>${esc(nav.cta.label)}</b>` : ""); };
+    draw();
+    v.onclick = async (e) => {
+      if (!live()) return;
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.act) {
+        const i = +b.dataset.i, a = b.dataset.act, it = nav.items;
+        if (a === "up" && i > 0) [it[i - 1], it[i]] = [it[i], it[i - 1]];
+        if (a === "down" && i < it.length - 1) [it[i + 1], it[i]] = [it[i], it[i + 1]];
+        if (a === "rm") it.splice(i, 1);
+        mark(); draw(); return;
+      }
+      if (b.id === "nAdd") { nav.items.push({ label: "New item", link: "#menu" }); mark(); draw(); return; }
+      if (b.id === "nReset") { if (!(await confirmBox("Put the standard menu back?", "Reset"))) return; const d = std(); nav.items = d.items; nav.cta = d.cta; mark(); draw(); return; }
+      if (b.id === "nSave") {
+        try {
+          const fresh = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+          await q(sb.from("settings").upsert({ site: SITE, data: { ...(fresh?.data || {}), nav }, updated_at: new Date().toISOString() }));
+          dirty = false; toast("Saved. The website shows the new menu now."); draw();
+        } catch (err) { toast(nice(err), true); }
+      }
+    };
+    const upd = (el) => {
+      if (el.id === "cShow") nav.cta.show = el.checked;
+      else if (el.id === "cLabel") nav.cta.label = el.value;
+      else if (el.name === "ctaLink") nav.cta.link = el.value;
+      else { const box = el.closest("[data-i]"); if (!box) return; const it = nav.items[+box.dataset.i]; if (!it) return; if (el.dataset.k === "label") it.label = el.value; else if (el.name === "link") it.link = el.value; else return; }
+      mark();
+    };
+    v.onchange = (e) => { if (live() && !e.target.matches("[data-lps]")) upd(e.target); };
+    v.oninput = (e) => { if (live() && e.target.matches("[data-k],[data-lpi],#cLabel")) upd(e.target); };
+  };
+
+  /* ---------- Activity & rollback ---------- */
+  const AUD_NAME = { settings: "website info", slides: "home slide", menu_categories: "menu section", menu_items: "menu dish", events: "event", gallery: "gallery photo", team_members: "team member", reviews: "guest review" };
+  const AUD_AREA = { all: "Everything", info: "Restaurant info, layout & menu bar", menu: "Menu", slides: "Home slides", events: "Events", gallery: "Gallery", people: "Team & reviews" };
+  const areaOf = (t) => (t === "settings" ? "info" : t === "menu_categories" || t === "menu_items" ? "menu" : t === "slides" ? "slides" : t === "events" ? "events" : t === "gallery" ? "gallery" : "people");
+  const SET_LABEL = { layout: "page layout", nav: "header menu" };
+  const shorten = (x, n = 70) => { const t = typeof x === "object" && x !== null ? JSON.stringify(x) : String(x ?? ""); return t.length > n ? t.slice(0, n) + "…" : t; };
+  const diffOf = (e) => {
+    const a = e.table_name === "settings" ? (e.old_data?.data || {}) : (e.old_data || {}), b = e.table_name === "settings" ? (e.new_data?.data || {}) : (e.new_data || {});
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !["created_at", "updated_at", "id", "site"].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => [k, a[k], b[k]]);
+  };
+  const nameOfRow = (e) => { const d = e.new_data || e.old_data || {}; return d.title || d.name || d.caption || (d.image_url ? "photo" : ""); };
+  function describeGroup(g) {
+    const e = g[0], n = g.length, what = AUD_NAME[e.table_name] || e.table_name;
+    const verb = { insert: "Added", update: "Changed", delete: "Deleted" }[e.action];
+    if (e.table_name === "settings") {
+      const keys = [...new Set(g.flatMap((x) => diffOf(x).map((d) => d[0])))];
+      if (e.action === "insert") return { title: "Created the website settings", sub: "" };
+      const kinds = [...new Set(keys.map((k) => SET_LABEL[k] || "restaurant info"))];
+      return { title: "Changed the " + kinds.join(" and "), sub: keys.filter((k) => !SET_LABEL[k]).slice(0, 8).join(", ") };
+    }
+    if (n === 1) return { title: `${verb} ${what}${nameOfRow(e) ? " “" + shorten(nameOfRow(e), 50) + "”" : ""}`, sub: e.action === "update" ? diffOf(e).map((d) => d[0]).join(", ") : "" };
+    return { title: `${verb} ${n} ${/(sh|s)$/.test(what) ? what + "es" : what + "s"}`, sub: [...new Set(g.map((x) => nameOfRow(x)).filter(Boolean))].slice(0, 4).map((x) => shorten(x, 30)).join(", ") };
+  }
+  VIEWS.history = async (v) => {
+    let rows;
+    try { rows = await q(sel("audit_log", "*").order("id", { ascending: false }).limit(400)); }
+    catch (err) { v.innerHTML = top("Activity & rollback") + `<div class="card"><b>The history is not set up yet.</b><p class="msg err">${esc(nice(err))}</p><p>Open the Supabase SQL Editor and run the file <code>supabase/saltwater-upgrade.sql</code> once. Then reload this page.</p></div>`; return; }
+    const area = v._histArea || "all";
+    // lines made one after the other by the same person on the same kind of item are shown as one step
+    const groups = []; rows.filter((r) => area === "all" || areaOf(r.table_name) === area).forEach((r) => {
+      const g = groups[groups.length - 1], last = g && g[g.length - 1];
+      if (g && last.actor_email === r.actor_email && last.table_name === r.table_name && last.action === r.action && !r.note && !last.note && Math.abs(new Date(last.created_at) - new Date(r.created_at)) < 20000) g.push(r); else groups.push([r]);
+    });
+    const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    v.innerHTML = top("Activity & rollback", `Changes saved on <b>${esc(curSite().name)}</b> only. The newest 400 changes are kept in view.`,
+      `<select id="hArea" aria-label="Show">${Object.entries(AUD_AREA).map(([k, l]) => `<option value="${k}" ${k === area ? "selected" : ""}>${l}</option>`).join("")}</select>`) +
+      `<div class="list" id="hl">${groups.length ? groups.map((g, gi) => {
+        const d = describeGroup(g), e = g[0], undone = g.every((x) => x.rolled_back_at), diffs = g.length === 1 && e.action === "update" ? diffOf(e) : [];
+        return `<div class="row-item hist ${undone ? "undone" : ""}" data-g="${gi}">
+          <div class="row-main"><div class="row-title">${esc(d.title)} ${undone ? '<span class="pill hidden">undone</span>' : ""}${e.note ? `<span class="pill">${esc(e.note)}</span>` : ""}</div>
+            <div class="row-sub">${esc(when(e.created_at))} · ${esc(e.actor_email || "system")}${d.sub ? " · " + esc(d.sub) : ""}</div>
+            ${diffs.length ? `<details class="lay-fields"><summary>See what changed</summary>${diffs.slice(0, 12).map(([k, a, b]) => `<div class="diff"><b>${esc(k)}</b><span class="was">${esc(shorten(a, 90)) || "<i>empty</i>"}</span><span class="now">${esc(shorten(b, 90)) || "<i>empty</i>"}</span></div>`).join("")}</details>` : ""}</div>
+          <div class="row-acts">${undone ? "" : `<button class="btn sm" data-undo="${gi}" title="Cancel just this change and keep everything after it">Undo this change</button><button class="btn sm danger" data-restore="${gi}" title="Cancel this change and every change made after it">Restore to before this</button>`}</div></div>`; }).join("") : '<div class="empty">No changes recorded yet. Every time you or your team press Save on this website, it appears here.</div>'}</div>`;
+    $("#hArea").onchange = (e) => { v._histArea = e.target.value; route(); };
+    $("#hl").onclick = async (e) => {
+      const u = e.target.closest("[data-undo]"), r = e.target.closest("[data-restore]"); if (!u && !r) return;
+      const g = groups[+(u || r).dataset[u ? "undo" : "restore"]];
+      let ids, text;
+      if (u) { ids = g.filter((x) => !x.rolled_back_at).map((x) => x.id); text = "Undo this change? Everything made after it stays as it is."; }
+      else { const from = Math.min(...g.map((x) => x.id)); ids = rows.filter((x) => x.id >= from && !x.rolled_back_at).map((x) => x.id); text = `Restore ${esc(curSite().name)} to how it was before this? This cancels ${ids.length} saved change${ids.length === 1 ? "" : "s"} made from then until now. (You can undo it again from this list.)`; }
+      if (!(await confirmBox(text.replace(/&amp;/g, "&"), u ? "Undo" : "Restore"))) return;
+      try {
+        const n = await q(sb.rpc("rollback_audit", { p_site: SITE, p_ids: ids }));
+        toast(n >= ids.length ? `Done. ${n} change${n === 1 ? "" : "s"} undone.` : `${n} of ${ids.length} changes undone. The others depended on each other and were already cancelled.`);
+        route();
+      } catch (err) { toast(nice(err), true); }
+    };
   };
 
   /* ---------- Settings ---------- */
@@ -749,7 +949,7 @@
     const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
     const data = { ...(window.SOLA_DEFAULT_SETTINGS || {}), ...(row?.data || {}) };
     v.innerHTML = top("Restaurant info", "Text, contact details and hours shown on the website.") +
-      SETTINGS.map(([g, fs], gi) => `<div class="card"><h2>${g}</h2><button class="btn" data-g="${gi}">Edit ${g.split(" (")[0].toLowerCase()}</button>
+      SETTINGS.map(([g, fs], gi) => `<div class="card"><h2>${g}${GROUP_HELP[g] ? tip(GROUP_HELP[g]) : ""}</h2><button class="btn" data-g="${gi}">Edit ${g.split(" (")[0].toLowerCase()}</button>
         <div style="margin-top:12px;color:var(--muted);font-size:.9rem">${fs.map((f) => `<div><b style="color:var(--ink)">${f.label}:</b> ${f.type === "checkbox" ? (data[f.k] ? "Yes" : "No") : esc(String(data[f.k] ?? "").slice(0, 140)) || "<i>empty</i>"}</div>`).join("")}</div></div>`).join("");
     v.onclick = (e) => {
       const b = e.target.closest("[data-g]"); if (!b) return;
@@ -762,15 +962,70 @@
     };
   };
 
-  /* ---------- Subscribers ---------- */
+  /* ---------- Subscribers & messages ---------- */
+  const EMB_SLUG = { "#reserve": "reserve/", "#menu": "menu/", "#about": "about-us/", "#experience": "experience/", "#signatures": "signature-dishes/", "#events": "events/", "#gallery": "gallery/", "#reviews": "reviews/", "#faq": "questions/", "#visit": "visit/", "#home": "" };
+  const LAG_SLUG = { "#reserve": "reserve/", "#menu": "menu/", "#about": "about-us/", "#events": "events/", "#gallery": "gallery/", "#private": "private-dining/", "#gift": "gift-cards/", "#visit": "reserve/#visit", "#home": "" };
+  /* a link chosen in the picker → a full web address that works inside an email */
+  const absLink = (v) => {
+    v = String(v || "").trim(); if (/^https?:/i.test(v) || !v) return v;
+    const base = (curSite().url || "").replace(/\/?$/, "/"), map = classic() ? EMB_SLUG : LAG_SLUG, m = v.match(/^#(\w+)\/(\w+)$/);
+    if (m) return base + (LAG_SLUG["#" + m[1]] ?? "") + "#w-" + m[2];
+    return base ? base + (map[v] ?? "") : "";
+  };
+  async function sendFn(body) {
+    let error, data;
+    try { ({ data, error } = await sb.functions.invoke("send-campaign", { body })); } catch (e) { error = e; }
+    if (!error && !(data && data.error)) return data;
+    let why = (data && data.error) || error.message || "unknown error";
+    try { const j = await error.context.json(); if (j && j.error) why = j.error; } catch {}
+    if (/Failed to send a request|Failed to fetch|NetworkError/i.test(why)) why = "the sending function can't be reached. Deploy send-campaign in Supabase (Edge Functions) first.";
+    if (/not found|404/i.test(why) && !/Message/.test(why)) why = "the sending function was not found. Deploy send-campaign in Supabase (Edge Functions).";
+    throw new Error(why);
+  }
   VIEWS.subscribers = async (v) => {
     const rows = await q(sel("subscribers", "*").order("created_at", { ascending: false }));
-    v.innerHTML = top("Mailing list", `${rows.length} people joined from the website footer.`, `<button class="btn" id="csv" ${rows.length ? "" : "disabled"}>⬇ Export CSV</button>`) +
-      `<div class="card table-wrap">${rows.length ? `<table><thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${esc(r.email)}</td><td>${new Date(r.created_at).toLocaleDateString()}</td><td style="text-align:right"><button class="btn sm danger" data-i="${i}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">No subscribers yet.</div>`}</div>`;
+    let camps = [], campErr = false, guests = 0;
+    try { camps = await q(sel("campaigns", "*").order("id", { ascending: false }).limit(30)); } catch (e) { campErr = true; }
+    try { const g = await q(sel("reservations", "email").neq("email", "")); guests = new Set(g.map((x) => x.email.toLowerCase())).size; } catch (e) {}
+    const mails = rows.map((r) => r.email);
+    v.innerHTML = top("Mailing list & messages", `${rows.length} ${rows.length === 1 ? "person" : "people"} joined from the website footer.`,
+      `<button class="btn primary" id="send" ${campErr ? "disabled" : ""}>✉ Send a message</button><button class="btn" id="copy" ${rows.length ? "" : "disabled"}>Copy all emails</button><button class="btn" id="csv" ${rows.length ? "" : "disabled"}>⬇ Export CSV</button>`) +
+      (campErr ? `<div class="card"><b>Sending messages is not set up yet.</b><p class="msg err" style="margin:6px 0 0">Run <code>supabase/saltwater-upgrade.sql</code> once in the Supabase SQL Editor, then reload this page.</p></div>` : "") +
+      `<div class="card"><h2>Sent messages${tip("Every message you send to the list is kept here with how many people it reached.")}</h2>${camps.length ? `<div class="list">${camps.map((c) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(c.subject)} <span class="pill ${c.status === "sent" ? "confirmed" : c.status === "failed" ? "declined" : "new"}">${esc(c.status)}</span></div>
+        <div class="row-sub">${new Date(c.sent_at || c.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · ${esc(c.created_by)} · ${c.sent} delivered to the email service${c.failed ? `, ${c.failed} failed` : ""}${c.error ? " · " + esc(c.error.slice(0, 120)) : ""}</div></div></div>`).join("")}</div>` : `<div class="empty">No messages sent yet. Press “Send a message” to tell your guests about an event or an offer.</div>`}</div>` +
+      `<div class="card table-wrap"><h2 style="padding:16px 16px 0">Subscribers</h2>${rows.length ? `<table><thead><tr><th>Email</th><th>Joined</th><th></th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${esc(r.email)}</td><td>${new Date(r.created_at).toLocaleDateString()}</td><td style="text-align:right"><button class="btn sm danger" data-i="${i}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">No subscribers yet. Guests can join with the form in the website footer.</div>`}</div>`;
     $("#csv").onclick = () => {
       const csv = "email,joined\n" + rows.map((r) => `${r.email},${r.created_at.slice(0, 10)}`).join("\n");
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "ember-olive-mailing-list.csv"; a.click();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = SITE + "-mailing-list.csv"; a.click();
     };
+    $("#copy").onclick = async () => { try { await navigator.clipboard.writeText(mails.join(", ")); toast("Copied " + mails.length + " emails. Paste them into the BCC field of your email app."); } catch (e) { toast("Could not copy. Use Export CSV instead.", true); } };
+    $("#send").onclick = () => openForm({
+      title: "Send a message to your mailing list",
+      saveLabel: "Send",
+      values: { audience: "subscribers", test_me: true },
+      fields: [
+        { k: "audience", label: "Who gets it", type: "select", options: [{ value: "subscribers", label: `Mailing list subscribers (${rows.length})` }, { value: "all", label: `Subscribers + guests who booked a table and left an email (up to ${guests} more)` }] },
+        { k: "subject", label: "Subject", required: true, placeholder: "e.g. Live jazz this Friday at Saltwater", hint: "This is the headline of the email too." },
+        { k: "body", label: "Message", type: "textarea", rows: 8, required: true, hint: "Plain text. Leave an empty line between paragraphs. Every email gets your name, address and an Unsubscribe link automatically." },
+        { k: "button_label", label: "Button text (optional)", placeholder: "e.g. Reserve a table", half: true },
+        { k: "button_link", label: "Button opens", type: "link", half: true },
+        { k: "test_me", label: `Only send a test to me (${me.email}) — nothing goes to guests`, type: "checkbox", def: true },
+      ],
+      onSave: async (d) => {
+        const link = absLink(d.button_link);
+        if (d.button_label && !link) throw new Error("Please choose where the button opens (and add the website address in “Edit” next to the website name if it is missing).");
+        if (d.test_me) {
+          await sendFn({ test_to: me.email, site: SITE, subject: d.subject, body: d.body, button_label: d.button_label, button_link: link });
+          toast(`Test sent to ${me.email}. Check your inbox (and spam).`); return;
+        }
+        const n = d.audience === "all" ? "everyone on the list and past guests" : `${rows.length} subscriber${rows.length === 1 ? "" : "s"}`;
+        if (!(await confirmBox(`Send “${d.subject}” to ${n}? This cannot be taken back.`, "Send now"))) throw new Error("Cancelled. Nothing was sent.");
+        const c = await q(sb.from("campaigns").insert({ site: SITE, subject: d.subject, body: d.body, button_label: d.button_label, button_link: link, audience: d.audience, created_by: me.email, status: "sending" }).select().single());
+        try { const r = await sendFn({ id: c.id }); toast(`Sent to ${r.sent} ${r.sent === 1 ? "person" : "people"}${r.failed ? `, ${r.failed} failed` : ""} ✓`); }
+        catch (err) { await sb.from("campaigns").update({ status: "failed", error: String(err.message).slice(0, 300) }).eq("id", c.id); route(); throw err; }
+        route();
+      },
+    });
     v.querySelector("tbody")?.addEventListener("click", async (e) => {
       const b = e.target.closest("button"); if (!b) return; const r = rows[b.dataset.i];
       if (!(await confirmBox(`Remove ${r.email} from the mailing list?`, "Remove"))) return;

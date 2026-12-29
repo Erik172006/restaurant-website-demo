@@ -187,3 +187,10 @@ One Supabase project can hold many websites. Each website has an id (`SITE` in i
 - A new website's public pages are a separate GitHub repository (a copy of this site) whose `config.js` has the same Supabase URL and anon key and its own `SITE` id.
 - `supabase/schema.sql` is safe to re-run — it upgrades an existing single-site database.
 - To load starter content for another website: `node tools/make-setup.js <site-id> <path-to-its-data.js> "<Website name>" supabase/add-<site-id>.sql`, then run that file in the SQL Editor.
+
+## Newer features (admin panel)
+
+- **Header menu** (Design → Header menu): change, add, remove and reorder the top menu items and the header button. Each item opens a page, a block on a page, or any web address.
+- **Activity & rollback**: every saved change is recorded per website. Undo one change, or restore the website to how it was before a moment. Needs `supabase/saltwater-upgrade.sql` (or `setup.sql` on a new database).
+- **Mailing list & messages**: write and send news, event invitations and promotions to your subscribers. Needs the `send-campaign` Edge Function (Supabase → Edge Functions → Deploy a new function, paste `supabase/functions/send-campaign/index.ts`) and the same two secrets as `send-confirmation` (BREVO_API_KEY, SENDER_EMAIL).
+- **Clean addresses**: Ember & Olive opens at `/about-us/`, `/menu/`, `/events/` … After changing `index.html`, run `python3 tools/build-ember-pages.py` to refresh those folders.

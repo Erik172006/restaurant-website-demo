@@ -56,6 +56,7 @@ if (D.reviews && D.reviews.length) {
 }
 s += `end $seed$;\n`;
 
+s = "\n-- starter content is not written to the activity history\nselect set_config('app.audit_off', '1', false);\n" + s + "\nselect set_config('app.audit_off', '', false);\n";
 if (OUT) {
   fs.writeFileSync(OUT, "-- Extra website: " + (SITE_NAME || D.settings.name) + " (site id: " + SITE + ")\n-- Run once in the Supabase SQL Editor AFTER the main setup.\n" + s);
   console.log("Wrote " + OUT);

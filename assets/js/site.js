@@ -11,10 +11,63 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (p) => (p === null || p === undefined || p === "" ? "" : "$" + (Number(p) % 1 ? Number(p).toFixed(2) : Number(p)));
   const lines = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolean);
+
+  /* ---------------- Clean page addresses (/about-us/ instead of #about) ---------------- */
+  // key: [section id on the page, folder name in the address]
+  const SEC = { home: ["top", ""], menu: ["menu", "menu"], about: ["about", "about-us"], experience: ["experience", "experience"], signatures: ["signatures", "signature-dishes"], events: ["events", "events"], gallery: ["gallery", "gallery"], reviews: ["reviews", "reviews"], faq: ["faq", "questions"], reserve: ["reserve", "reserve"], visit: ["visit", "visit"] };
+  const BASEP = new URL(document.baseURI).pathname.replace(/[^/]*$/, "");          // e.g. /restaurant-website-demo/
+  const urlOfSec = (k) => BASEP + SEC[k][1] + (SEC[k][1] ? "/" : "");
+  const secOfPath = (p) => {
+    const rel = p.startsWith(BASEP) ? p.slice(BASEP.length) : "";
+    const r = rel.replace(/index\.html$/, "").replace(/\/+$/, "");
+    return Object.keys(SEC).find((k) => SEC[k][1] === r) || null;
+  };
+  /* turns "#about", "#home/reviews" or "https://…" into a real address ("" = not a usable link) */
+  function link(u) {
+    u = String(u || "").trim();
+    let m = u.match(/^#(\w+)\/(\w+)$/); if (m) u = "#" + m[2];
+    if (u === "#top") u = "#home";
+    m = u.match(/^#(\w+)$/); if (m && SEC[m[1]]) return urlOfSec(m[1]);
+    return /^(https?:|mailto:|tel:|\/|\.\/|assets\/)/i.test(u) ? u : "";
+  }
+  const secKeyOfHref = (h) => { let m = String(h || "").match(/^#(\w+)$/); if (m) { const k = m[1] === "top" ? "home" : m[1]; return SEC[k] ? k : null; } try { const x = new URL(h, location.href); return x.origin === location.origin ? secOfPath(x.pathname) : null; } catch (e) { return null; } };
+  let spyLock = 0, lastKey = null;
+  function goSec(k, push = true) {
+    const el = document.getElementById(SEC[k][0]); if (!el) return;
+    spyLock = Date.now() + 1100;
+    if (push && location.pathname !== urlOfSec(k)) history.pushState(null, "", urlOfSec(k));
+    lastKey = k; markNav(k);
+    if (k === "home") scrollTo({ top: 0, behavior: "smooth" }); else el.scrollIntoView({ behavior: "smooth" });
+  }
+  function markNav(k) {
+    document.querySelectorAll("#navLinks a:not(.btn)").forEach((a) => { const on = a.dataset.sec === k && k !== "home"; a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current"); });
+  }
+  function spy() {
+    if (Date.now() < spyLock) return;
+    let cur = "home", best = -1e9;
+    for (const k of Object.keys(SEC)) { const el = document.getElementById(SEC[k][0]); if (!el || el.hidden) continue; const t = el.getBoundingClientRect().top; if (t <= innerHeight * 0.35 && t > best) { best = t; cur = k; } }
+    if (scrollY < 80) cur = "home";
+    if (cur !== lastKey) { lastKey = cur; history.replaceState(null, "", urlOfSec(cur) + location.search); markNav(cur); }
+  }
+  function fixLinks(root = document) {
+    root.querySelectorAll('a[href^="#"]').forEach((a) => {
+      const h = a.getAttribute("href"); if (h === "#main" || h === "#") return;
+      const k = secKeyOfHref(h); if (k) { a.setAttribute("href", urlOfSec(k)); a.dataset.sec = k; }
+    });
+    root.querySelectorAll("a[href]:not([data-sec])").forEach((a) => { const k = secKeyOfHref(a.getAttribute("href")); if (k && !/^https?:/i.test(a.getAttribute("href"))) a.dataset.sec = k; });
+  }
   document.addEventListener("click", (e) => {
-    const a = e.target.closest && e.target.closest('a[href="#reserve"]');
-    if (a && window.__bookUrl) { e.preventDefault(); window.open(window.__bookUrl, "_blank", "noopener"); }
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.target || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    if (a.getAttribute("href") === "#main") { e.preventDefault(); const m = document.getElementById("main"); m && m.scrollIntoView(); return; }
+    const k = a.dataset.sec || secKeyOfHref(a.getAttribute("href"));
+    if (!k) return;
+    e.preventDefault();
+    if (k === "reserve" && window.__bookUrl) { window.open(window.__bookUrl, "_blank", "noopener"); return; }
+    goSec(k);
   });
+  addEventListener("popstate", () => { const k = secOfPath(location.pathname) || "home"; goSec(k, false); });
+  try { history.scrollRestoration = "manual"; } catch (e) {}
   const safeUrl = (u) => (/^(https?:|mailto:|tel:|#|\/|\.\/|assets\/)/i.test(String(u || "").trim()) ? String(u).trim() : "#");
 
   async function get(path) {
@@ -49,8 +102,19 @@
     }
   }
 
+  /* ---------------- Header menu (edited in the admin panel: Design → Header menu) ---------------- */
+  const NAV_DEFAULT = [["Menu", "#menu"], ["Our Story", "#about"], ["Events", "#events"], ["Gallery", "#gallery"], ["Visit", "#visit"]];
+  function renderNav(S) {
+    const n = S.nav && Array.isArray(S.nav.items) ? S.nav.items : NAV_DEFAULT.map(([label, l]) => ({ label, link: l }));
+    const c = (S.nav && S.nav.cta) || {};
+    const cta = c.show === false ? null : { label: c.label || "Reserve", href: link(c.link || "#reserve") };
+    const a = (i, cls) => { const h = link(i.link !== undefined ? i.link : i.href); return h ? `<a ${cls ? `class="${cls}" ` : ""}href="${esc(h)}"${/^https?:/i.test(h) ? ' target="_blank" rel="noopener"' : ""}>${esc(i.label)}</a>` : ""; };
+    $("#navLinks").innerHTML = n.filter((i) => i && String(i.label || "").trim()).map((i) => a(i)).join("") + (cta && cta.href ? `<a class="btn btn-sm btn-gold nav-cta" href="${esc(cta.href)}">${esc(cta.label)}</a>` : "");
+  }
+
   /* ---------------- Settings / text ---------------- */
   function renderSettings(S) {
+    renderNav(S);
     document.title = `${S.name} — Bayview, FL`;
     if (S.announcement_active && S.announcement && sessionStorageGet("annClosed") !== S.announcement) {
       $("#announce").hidden = false;
@@ -177,8 +241,8 @@
           <h1 class="slide-title">${esc(s.title)}</h1>
           ${s.subtitle ? `<p class="slide-sub">${esc(s.subtitle)}</p>` : ""}
           <div class="slide-ctas">
-            ${s.cta_label ? `<a class="btn btn-gold" href="${esc(safeUrl(s.cta_link))}">${esc(s.cta_label)}</a>` : ""}
-            <a class="btn btn-ghost" href="#menu">View menu</a>
+            ${s.cta_label && link(s.cta_link) ? `<a class="btn btn-gold" href="${esc(link(s.cta_link))}">${esc(s.cta_label)}</a>` : ""}
+            ${(s.cta2_label === undefined ? "View menu" : s.cta2_label) && link(s.cta2_link === undefined ? "#menu" : s.cta2_link) ? `<a class="btn btn-ghost" href="${esc(link(s.cta2_link === undefined ? "#menu" : s.cta2_link))}">${esc(s.cta2_label === undefined ? "View menu" : s.cta2_label)}</a>` : ""}
           </div>
         </div></div>
       </div>`).join("");
@@ -385,6 +449,23 @@
   function sessionStorageGet(k) { try { return sessionStorage.getItem(k); } catch { return null; } }
   function sessionStorageSet(k, v) { try { sessionStorage.setItem(k, v); } catch {} }
 
+  /* ---------------- "Unsubscribe" link from the emails we send ---------------- */
+  async function unsubscribeFromLink() {
+    const q = new URLSearchParams(location.search), id = q.get("unsubscribe"), em = q.get("e");
+    if (!id || !em) return;
+    const bar = document.createElement("div"); bar.setAttribute("role", "status");
+    bar.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;background:#5b1a2c;color:#fff;padding:14px 20px;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.3);max-width:92vw;font:500 15px/1.4 system-ui,sans-serif";
+    bar.textContent = "Removing you from our mailing list…"; document.body.appendChild(bar);
+    try {
+      if (!LIVE) throw new Error("demo");
+      const r = await fetch(API + "rpc/unsubscribe", { method: "POST", headers: { ...HEAD, "Content-Type": "application/json" }, body: JSON.stringify({ p_id: Number(id), p_email: em }) });
+      if (!r.ok) throw new Error(await r.text());
+      bar.textContent = "You have been unsubscribed. You will not get our emails any more.";
+    } catch (e) { bar.textContent = "We could not unsubscribe you automatically. Please reply to the email and we will remove you."; }
+    history.replaceState(null, "", location.pathname + location.hash);
+    setTimeout(() => bar.remove(), 9000);
+  }
+
   /* ---------------- Boot ---------------- */
   (async () => {
     const watch = setupChrome();
@@ -397,5 +478,14 @@
     renderImages(slides, d.gallery);
     setupForms(d.settings);
     watch();
+    fixLinks();
+    unsubscribeFromLink();
+    // open straight at the section named in the address (e.g. /about-us/), also after the photos have loaded
+    let start = secOfPath(location.pathname);
+    const oldHash = location.hash && secKeyOfHref(location.hash);          // old bookmarks like /#menu
+    if (oldHash && (!start || start === "home")) { start = oldHash; history.replaceState(null, "", urlOfSec(oldHash) + location.search); }
+    if (start && start !== "home") { const go = () => { spyLock = Date.now() + 600; document.getElementById(SEC[start][0])?.scrollIntoView(); }; setTimeout(go, 150); setTimeout(go, 900); lastKey = start; markNav(start); }
+    else lastKey = "home";
+    let tk = 0; addEventListener("scroll", () => { if (tk) return; tk = setTimeout(() => { tk = 0; spy(); }, 120); }, { passive: true });
   })();
 })();
