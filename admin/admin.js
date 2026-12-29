@@ -137,6 +137,7 @@
       const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.password.value });
       b.disabled = false; b.textContent = "Log in";
       if (error) { $("#loginM").className = "msg err"; $("#loginM").textContent = nice(error); return; }
+      try { localStorage.removeItem(IDLE_KEY); } catch (x) {}      // a fresh login starts a fresh inactivity clock
       boot();
     };
     $("#forgot").onclick = renderForgot;
@@ -172,7 +173,72 @@
     });
   }
 
-  async function logout() { await sb.auth.signOut(); me = null; session = null; location.hash = ""; renderLogin("You have been logged out."); }
+  async function logout(message = "You have been logged out.") {
+    stopIdle();
+    await sb.auth.signOut(); me = null; session = null; location.hash = ""; renderLogin(typeof message === "string" ? message : "You have been logged out.");
+  }
+
+  /* ============================ AUTO LOGOUT AFTER INACTIVITY ============================ */
+  const IDLE_MS = Math.max(0.05, Number((window.SOLA_CONFIG || {}).IDLE_MINUTES) || 30) * 60000;   // 30 minutes
+  const IDLE_KEY = "ember_admin_last_active";
+  let idleTimer = null, idleOn = false, lastTouch = 0;
+  const readLast = () => { try { return Number(localStorage.getItem(IDLE_KEY)) || 0; } catch (e) { return 0; } };
+  const writeLast = (t) => { try { localStorage.setItem(IDLE_KEY, String(t)); } catch (e) {} };
+  function touch(force) {
+    const now = Date.now();
+    if (!force && now - lastTouch < 1000) return;       // at most once a second
+    lastTouch = now; writeLast(now);
+    const w = $("#idleWarn"); if (w) w.remove();
+  }
+  const ACTIVITY = ["mousemove", "mousedown", "keydown", "scroll", "touchstart", "click", "wheel"];
+  function startIdle() {
+    if (idleOn) return; idleOn = true; touch(true);
+    ACTIVITY.forEach((ev) => window.addEventListener(ev, onActivity, { passive: true, capture: true }));
+    idleTimer = setInterval(idleCheck, Math.min(15000, Math.max(250, IDLE_MS / 8)));
+  }
+  function stopIdle() {
+    idleOn = false; clearInterval(idleTimer); idleTimer = null;
+    ACTIVITY.forEach((ev) => window.removeEventListener(ev, onActivity, { capture: true }));
+    try { localStorage.removeItem(IDLE_KEY); } catch (e) {}
+    const w = $("#idleWarn"); if (w) w.remove();
+  }
+  const onActivity = () => touch(false);
+  async function idleCheck() {
+    if (!me) return;
+    const idle = Date.now() - readLast();              // shared by all open tabs of the admin panel
+    if (idle >= IDLE_MS) { await logout("You were logged out because there was no activity for " + Math.round(IDLE_MS / 60000) + " minutes."); return; }
+    const left = IDLE_MS - idle, warnAt = Math.min(120000, IDLE_MS / 4);
+    let w = $("#idleWarn");
+    if (left <= warnAt) {
+      if (!w) { w = document.createElement("div"); w.id = "idleWarn"; w.setAttribute("role", "alert"); document.body.appendChild(w); w.onclick = () => touch(true); }
+      const sec = Math.max(1, Math.ceil(left / 1000));
+      w.innerHTML = `<b>Still there?</b> You will be logged out in ${sec >= 60 ? Math.ceil(sec / 60) + " min" : sec + " s"} because of inactivity. <button class="btn sm" type="button">Stay logged in</button>`;
+    } else if (w) w.remove();
+  }
+
+  /* ============================ TWO-STEP LOGIN (2FA) ============================ */
+  function renderMfa() {
+    authShell(`
+      <h1>Two-step login</h1><p class="hint">Open your authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) and enter the 6-digit code for this account.</p>
+      <form id="mfaF"><label class="field"><span>6-digit code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="8" required autofocus /></label>
+      <button class="btn primary block" id="mfaB">Verify</button><p class="msg" id="mfaM"></p></form>
+      <div class="auth-links"><a id="mfaOut">← Log out</a></div>`);
+    $("#mfaOut").onclick = () => logout();
+    $("#mfaF").onsubmit = async (e) => {
+      e.preventDefault(); const b = $("#mfaB"), m = $("#mfaM"); b.disabled = true; b.textContent = "Checking…";
+      try {
+        const f = await sb.auth.mfa.listFactors(); if (f.error) throw f.error;
+        const factor = (f.data.totp || [])[0]; if (!factor) throw new Error("No authenticator is set up for this account.");
+        const ch = await sb.auth.mfa.challenge({ factorId: factor.id }); if (ch.error) throw ch.error;
+        const vr = await sb.auth.mfa.verify({ factorId: factor.id, challengeId: ch.data.id, code: e.target.code.value.replace(/\s/g, "") });
+        if (vr.error) throw vr.error;
+        boot();
+      } catch (err) {
+        m.className = "msg err"; m.textContent = /invalid|expired/i.test(err.message || "") ? "That code is not right or has expired. Wait for the next code and try again." : nice(err);
+        b.disabled = false; b.textContent = "Verify"; e.target.code.select();
+      }
+    };
+  }
 
   /* ============================ APP SHELL ============================ */
   function renderShell() {
@@ -394,6 +460,7 @@
         <div class="kpi"><div class="n">${items.count ?? 0}</div><div class="l">Dishes on the menu</div></div>
         <div class="kpi"><div class="n">${subs.count ?? "—"}</div><div class="l">Mailing list subscribers</div></div>
       </div>
+      <div id="mfaNudge"></div>
       <div class="card guide"><h2>Where do I change…?</h2><div class="where">
         <div><b>Top menu (header)</b><span>Words, order and where each item goes → <a href="#/nav">Header menu</a></span></div>
         <div><b>News & promotions to guests</b><span>Write and send emails → <a href="#/subscribers">Mailing list &amp; messages</a></span></div>
@@ -413,8 +480,13 @@
       <div class="card"><h2>Quick actions</h2><div class="toolbar" style="margin:0">
         <a class="btn" href="#/menu">+ Add a dish</a><a class="btn" href="#/events">+ Add an event</a><a class="btn" href="#/slides">Change home slides</a><a class="btn" href="#/gallery">Upload photos</a><a class="btn" href="#/reviews">Approve reviews</a><a class="btn" href="#/requests">Party &amp; gift requests</a>
         ${isManager() ? `<a class="btn" href="#/team">Invite a team member</a>` : ""}</div></div>`;
+    VIEWS._nudge();
   };
 
+  /* gentle reminder on the dashboard while 2FA is still off */
+  VIEWS._nudge = async () => {
+    try { const f = await sb.auth.mfa.listFactors(); const el = $("#mfaNudge"); if (el && !f.error && !(f.data.totp || []).length) el.innerHTML = `<div class="card nudge"><b>Protect your account:</b> turn on two-step login. <a href="#/account">Set it up (1 minute) →</a></div>`; } catch (e) {}
+  };
   /* ---------- Reservations ---------- */
   async function emailGuest(r) {
     if (!r.email) { toast("Confirmed. This guest left no email, so please call them.", false); return; }
@@ -1111,7 +1183,9 @@
       <div class="card"><h2>Change password</h2><form id="pwF" style="max-width:420px">
         <label class="field"><span>New password</span><input name="p1" type="password" minlength="8" required autocomplete="new-password" /></label>
         <label class="field"><span>Repeat new password</span><input name="p2" type="password" minlength="8" required autocomplete="new-password" /></label>
-        <button class="btn primary">Update password</button><p class="msg" id="pwM"></p></form></div>`;
+        <button class="btn primary">Update password</button><p class="msg" id="pwM"></p></form></div>
+      <div class="card" id="mfaCard"><h2>Two-step login (2FA)${tip("After your password, you also type a 6-digit code from an app on your phone. Even if someone learns your password, they cannot log in without your phone.")}</h2><div class="spinner" style="margin:10px 0"></div></div>`;
+    mfaCard();
     $("#nameF").onsubmit = async (e) => {
       e.preventDefault(); const n = e.target.n.value.trim();
       try { await q(sb.from("staff").update({ full_name: n }).eq("user_id", me.user_id)); me.full_name = n; toast("Name saved"); renderShell(); route(); } catch (err) { toast(nice(err), true); }
@@ -1125,22 +1199,71 @@
     };
   };
 
+  async function mfaCard() {
+    const box = $("#mfaCard"); if (!box) return;
+    const draw = (html) => { const c = $("#mfaCard"); if (c) c.innerHTML = `<h2>Two-step login (2FA)${tip("After your password, you also type a 6-digit code from an app on your phone. Even if someone learns your password, they cannot log in without your phone.")}</h2>` + html; };
+    let fs;
+    try { fs = await sb.auth.mfa.listFactors(); if (fs.error) throw fs.error; } catch (err) { draw(`<p class="msg err">${esc(nice(err))}</p><p class="hint">Two-step login may be switched off in your Supabase project (Authentication → Sign In / Providers → Multi-Factor).</p>`); return; }
+    const on = (fs.data.totp || [])[0];
+    if (on) {
+      draw(`<p style="margin:0 0 12px"><span class="pill confirmed">On</span> Your account asks for a code from your authenticator app every time you log in.</p><button class="btn danger" id="mfaOff">Turn off two-step login</button><p class="msg" id="mfaM"></p>`);
+      $("#mfaOff").onclick = async () => {
+        if (!(await confirmBox("Turn off two-step login? Your account will be protected by the password only.", "Turn off"))) return;
+        const { error } = await sb.auth.mfa.unenroll({ factorId: on.id });
+        if (error) { $("#mfaM").className = "msg err"; $("#mfaM").textContent = nice(error); return; }
+        toast("Two-step login is off"); mfaCard();
+      };
+      return;
+    }
+    draw(`<p style="margin:0 0 12px">Not turned on. Protect this account with a code from your phone.</p><button class="btn primary" id="mfaOn">Turn on two-step login</button><p class="msg" id="mfaM"></p>`);
+    $("#mfaOn").onclick = async () => {
+      // remove half-finished attempts first
+      for (const f of (fs.data.all || []).filter((x) => x.status !== "verified")) { try { await sb.auth.mfa.unenroll({ factorId: f.id }); } catch (e) {} }
+      const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "Authenticator " + new Date().toISOString().slice(0, 10) });
+      if (error) { $("#mfaM").className = "msg err"; $("#mfaM").textContent = nice(error); return; }
+      draw(`<ol class="setup-steps"><li>Install an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy).</li>
+        <li>In the app choose <b>Add account</b> and scan this picture:<div style="margin:12px 0"><img id="mfaQr" alt="QR code for your authenticator app" src="${esc(data.totp.qr_code)}" style="width:190px;height:190px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px" /></div>
+          <small>Cannot scan? Type this key into the app instead:<br><code id="mfaSecret" style="user-select:all;word-break:break-all">${esc(data.totp.secret)}</code></small></li>
+        <li>Type the 6-digit code that the app shows now:</li></ol>
+        <form id="mfaV" style="max-width:300px"><label class="field"><span>6-digit code</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required /></label>
+        <div style="display:flex;gap:8px"><button class="btn primary">Turn on</button><button class="btn" type="button" id="mfaCancel">Cancel</button></div><p class="msg" id="mfaM"></p></form>`);
+      $("#mfaCancel").onclick = async () => { try { await sb.auth.mfa.unenroll({ factorId: data.id }); } catch (e) {} mfaCard(); };
+      $("#mfaV").onsubmit = async (e) => {
+        e.preventDefault(); const m = $("#mfaM");
+        try {
+          const ch = await sb.auth.mfa.challenge({ factorId: data.id }); if (ch.error) throw ch.error;
+          const vr = await sb.auth.mfa.verify({ factorId: data.id, challengeId: ch.data.id, code: e.target.code.value.replace(/\s/g, "") }); if (vr.error) throw vr.error;
+          toast("Two-step login is on ✓ From now on you will be asked for a code when you log in."); mfaCard();
+        } catch (err) { m.className = "msg err"; m.textContent = /invalid|expired/i.test(err.message || "") ? "That code is not right or has expired. Wait for the next code and try again." : nice(err); }
+      };
+    };
+  }
+
   /* ============================ BOOT ============================ */
   async function boot() {
     if (!configured || !sb) { root.innerHTML = notConfiguredHTML(); return; }
     const { data } = await sb.auth.getSession();
     session = data.session;
     if (!session) return renderLogin();
+    // left the computer for too long (even with the browser closed)? log out
+    const last = readLast();
+    if (last && Date.now() - last >= IDLE_MS) { try { await sb.auth.signOut(); } catch (e) {} session = null; try { localStorage.removeItem(IDLE_KEY); } catch (e) {} return renderLogin("You were logged out because there was no activity for " + Math.round(IDLE_MS / 60000) + " minutes."); }
+    // two-step login: password is right, but the code from the authenticator app is still needed
+    try {
+      const aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal.data && aal.data.nextLevel === "aal2" && aal.data.currentLevel !== "aal2") return renderMfa();
+    } catch (e) { console.warn("2FA check failed", e); }
     const { data: row, error } = await sb.from("staff").select("*").eq("user_id", session.user.id).maybeSingle();
     if (error) { authShell(`<h1>Connection problem</h1><p class="msg err">${esc(nice(error))}</p><p class="hint">Did you run <code>supabase/setup.sql</code>?</p><button class="btn block" id="out">Log out</button>`); $("#out").onclick = logout; return; }
     if (!row) return renderNoAccess();
     me = row;
+    startIdle();
     await loadSites();
     renderShell();
     route();
   }
 
   window.addEventListener("hashchange", route);
-  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT" && me) { me = null; renderLogin(); } });
+  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT" && me) { stopIdle(); me = null; renderLogin(); } });
   boot();
 })();

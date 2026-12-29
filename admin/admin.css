@@ -218,3 +218,8 @@ code { background: #f3ece4; padding: 1px 6px; border-radius: 5px; font-size: .86
 .pill { display: inline-block; }
 
 .topbar .acts select { width: auto; min-width: 190px; }
+
+/* ---------- inactivity warning + 2FA nudge ---------- */
+#idleWarn { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 300; background: #231915; color: #f6efe7; padding: 12px 16px; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; max-width: min(560px, 94vw); font-size: .9rem; cursor: pointer; }
+#idleWarn b { color: #e6c27e; }
+.card.nudge { background: #fff7e6; border-color: #ecd9a6; }
