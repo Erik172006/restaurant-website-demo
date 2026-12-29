@@ -431,3 +431,23 @@ h2 em, h1 em { font-style: italic; color: var(--wine-2); font-weight: 500; }
 
 /* make the hidden attribute always win */
 [hidden]{display:none!important}
+
+/* ---------- section looks & hidden sections (Design → Page layout & looks) ---------- */
+[hidden] { display: none !important; }
+.section[data-look="tint"] { background: var(--cream); }
+.section[data-look="dark"] { background: var(--ink); color: var(--cream); }
+.section[data-look="dark"] h2, .section[data-look="dark"] h3 { color: var(--cream); }
+.section[data-look="dark"] h2 em { color: var(--gold-2); }
+.section[data-look="dark"] .eyebrow { color: var(--gold-2); }
+.section[data-look="dark"] .lede, .section[data-look="dark"] .muted, .section[data-look="dark"] .prose, .section[data-look="dark"] p { color: #cbbcae; }
+.section[data-look="dark"] .tab, .section[data-look="dark"] .features li, .section[data-look="dark"] dt { color: #e6dccd; }
+.menu-sec[data-look="tint"], .gallery-sec[data-look="tint"] { background: var(--sand); }
+.section[data-look="dark"] .menu-bar { background: var(--ink); }
+.section[data-look="dark"] .tab { color: #e6dccd; border-color: rgba(216,183,124,.35); }
+.section[data-look="dark"] .tab.active { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.section[data-look="dark"] .search { background: rgba(255,255,255,.07); border-color: rgba(216,183,124,.35); }
+.section[data-look="dark"] .search input { color: var(--cream); }
+.section[data-look="dark"] .mi-price, .section[data-look="dark"] .stat strong { color: var(--gold-2); }
+.section[data-look="dark"] .mi-desc, .section[data-look="dark"] .stat span, .section[data-look="dark"] .menu-notes { color: #b9aa9b; }
+.section[data-look="dark"] .stat + .stat, .section[data-look="dark"] .menu-notes { border-color: rgba(216,183,124,.3); }
+.section[data-look="dark"] a:not(.btn) { color: var(--gold-2); }

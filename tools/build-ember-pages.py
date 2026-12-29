@@ -5,7 +5,7 @@ Run again after you change index.html:  python3 tools/build-ember-pages.py"""
 import os, re
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 src = open(os.path.join(root, "index.html"), encoding="utf8").read()
-FOLDERS = ["menu", "about-us", "experience", "signature-dishes", "events", "gallery", "reviews", "questions", "reserve", "visit"]
+FOLDERS = ["menu", "about-us", "at-a-glance", "the-bar", "experience", "signature-dishes", "events", "gallery", "reviews", "questions", "reserve", "visit"]
 for f in FOLDERS:
     html = src.replace("<head>", '<head>\n  <base href="../" />', 1)
     os.makedirs(os.path.join(root, f), exist_ok=True)

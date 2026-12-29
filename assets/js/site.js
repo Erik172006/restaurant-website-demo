@@ -14,7 +14,7 @@
 
   /* ---------------- Clean page addresses (/about-us/ instead of #about) ---------------- */
   // key: [section id on the page, folder name in the address]
-  const SEC = { home: ["top", ""], menu: ["menu", "menu"], about: ["about", "about-us"], experience: ["experience", "experience"], signatures: ["signatures", "signature-dishes"], events: ["events", "events"], gallery: ["gallery", "gallery"], reviews: ["reviews", "reviews"], faq: ["faq", "questions"], reserve: ["reserve", "reserve"], visit: ["visit", "visit"] };
+  const SEC = { home: ["top", ""], menu: ["menu", "menu"], about: ["about", "about-us"], glance: ["glance", "at-a-glance"], experience: ["experience", "experience"], signatures: ["signatures", "signature-dishes"], wine: ["wine", "the-bar"], events: ["events", "events"], gallery: ["gallery", "gallery"], reviews: ["reviews", "reviews"], faq: ["faq", "questions"], reserve: ["reserve", "reserve"], visit: ["visit", "visit"] };
   const BASEP = new URL(document.baseURI).pathname.replace(/[^/]*$/, "");          // e.g. /restaurant-website-demo/
   const urlOfSec = (k) => BASEP + SEC[k][1] + (SEC[k][1] ? "/" : "");
   const secOfPath = (p) => {
@@ -22,12 +22,14 @@
     const r = rel.replace(/index\.html$/, "").replace(/\/+$/, "");
     return Object.keys(SEC).find((k) => SEC[k][1] === r) || null;
   };
+  const HIDDEN = new Set();   // sections switched off in Page layout & looks: links to them disappear
   /* turns "#about", "#home/reviews" or "https://…" into a real address ("" = not a usable link) */
   function link(u) {
     u = String(u || "").trim();
     let m = u.match(/^#(\w+)\/(\w+)$/); if (m) u = "#" + m[2];
     if (u === "#top") u = "#home";
-    m = u.match(/^#(\w+)$/); if (m && SEC[m[1]]) return urlOfSec(m[1]);
+    if (u === "#hero") u = "#home";
+    m = u.match(/^#(\w+)$/); if (m && SEC[m[1]]) return HIDDEN.has(m[1]) ? "" : urlOfSec(m[1]);
     return /^(https?:|mailto:|tel:|\/|\.\/|assets\/)/i.test(u) ? u : "";
   }
   const secKeyOfHref = (h) => { let m = String(h || "").match(/^#(\w+)$/); if (m) { const k = m[1] === "top" ? "home" : m[1]; return SEC[k] ? k : null; } try { const x = new URL(h, location.href); return x.origin === location.origin ? secOfPath(x.pathname) : null; } catch (e) { return null; } };
@@ -52,7 +54,7 @@
   function fixLinks(root = document) {
     root.querySelectorAll('a[href^="#"]').forEach((a) => {
       const h = a.getAttribute("href"); if (h === "#main" || h === "#") return;
-      const k = secKeyOfHref(h); if (k) { a.setAttribute("href", urlOfSec(k)); a.dataset.sec = k; }
+      const k = secKeyOfHref(h); if (k) { a.setAttribute("href", urlOfSec(k)); a.dataset.sec = k; if (HIDDEN.has(k) && !a.closest(".nav")) a.hidden = true; }
     });
     root.querySelectorAll("a[href]:not([data-sec])").forEach((a) => { const k = secKeyOfHref(a.getAttribute("href")); if (k && !/^https?:/i.test(a.getAttribute("href"))) a.dataset.sec = k; });
   }
@@ -102,6 +104,37 @@
     }
   }
 
+  /* ---------------- Sections: order, show/hide, looks, texts (admin: Design → Page layout & looks) ---------------- */
+  const fmt = (t) => esc(t).replace(/\*(.+?)\*/g, "<em>$1</em>").replace(/\n/g, "<br>");
+  function layoutList(S) {
+    const META = window.EMBER_LAYOUT; if (!META) return null;
+    const mine = S.layout && Array.isArray(S.layout.home) ? S.layout.home : null;
+    return (mine || META.pages.home.def).filter((o) => o && META.widgets[o.w]);
+  }
+  function computeHidden(S) {
+    const META = window.EMBER_LAYOUT, list = layoutList(S); HIDDEN.clear(); if (!list) return;
+    Object.keys(META.widgets).forEach((w) => { if (!list.some((o) => o.w === w && !o.off)) { const k = w === "hero" ? "home" : w; if (k !== "home") HIDDEN.add(k); } });
+  }
+  function applyLayout(S) {
+    const META = window.EMBER_LAYOUT, list = layoutList(S); if (!META || !list) return;
+    const main = $("#main"), els = {};
+    Object.entries(META.widgets).forEach(([w, m]) => { const el = main.querySelector(m.sel); if (el) { els[w] = el; el.hidden = true; } });
+    list.forEach((o) => {
+      const el = els[o.w], m = META.widgets[o.w]; if (!el) return;
+      main.appendChild(el);                                   // moves the section to its new place
+      el.hidden = !!o.off;
+      if (m.looks) { if (o.v && o.v !== "std") el.dataset.look = o.v; else delete el.dataset.look; }
+      Object.entries(m.fields || {}).forEach(([k, f]) => {
+        const v = o[k]; if (v === undefined || !m.map || !m.map[k]) return;
+        const t = el.querySelector(m.map[k]); if (!t) return;
+        if (k === "btn") { if (String(v).trim() === "") t.hidden = true; else if (v !== f.def) t.textContent = v; return; }
+        if (k === "link") { const h = link(v); if (v !== f.def && h) t.setAttribute("href", h); return; }
+        if (String(v).trim() === "" || v === f.def) return;
+        if (k === "title" || k === "text") t.innerHTML = fmt(v); else t.textContent = v;
+      });
+    });
+  }
+
   /* ---------------- Header menu (edited in the admin panel: Design → Header menu) ---------------- */
   const NAV_DEFAULT = [["Menu", "#menu"], ["Our Story", "#about"], ["Events", "#events"], ["Gallery", "#gallery"], ["Visit", "#visit"]];
   function renderNav(S) {
@@ -114,6 +147,7 @@
 
   /* ---------------- Settings / text ---------------- */
   function renderSettings(S) {
+    computeHidden(S);
     renderNav(S);
     document.title = `${S.name} — Bayview, FL`;
     if (S.announcement_active && S.announcement && sessionStorageGet("annClosed") !== S.announcement) {
@@ -478,6 +512,7 @@
     renderImages(slides, d.gallery);
     setupForms(d.settings);
     watch();
+    applyLayout(d.settings);
     fixLinks();
     unsubscribeFromLink();
     // open straight at the section named in the address (e.g. /about-us/), also after the photos have loaded

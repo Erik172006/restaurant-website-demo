@@ -90,7 +90,17 @@
     reserve: "The booking form. Opening hours come from Restaurant info; bookings arrive in Reservations.",
     private: "The private dining and gift card forms. Texts: Restaurant info → Private dining & gift cards. Requests arrive in Party & gift requests.",
   };
-  const classic = () => curSite().slug === "ember";   // Ember & Olive keeps the classic one-page design with fixed sections
+  const classic = () => curSite().slug === "ember";   // Ember & Olive: classic one-page design (sections), Saltwater-style sites: pages made of blocks
+  const layoutMeta = () => (classic() ? window.EMBER_LAYOUT : window.SW_LAYOUT);
+  let CLASSIC_HIDDEN = new Set();                      // Ember sections that are switched off (their links are not offered)
+  async function refreshHidden() {
+    CLASSIC_HIDDEN = new Set(); if (!classic() || !window.EMBER_LAYOUT || !sb) return;
+    try {
+      const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+      const M = window.EMBER_LAYOUT, mine = row?.data?.layout?.home, list = Array.isArray(mine) ? mine : M.pages.home.def;
+      Object.keys(M.widgets).forEach((w) => { if (w !== "hero" && !list.some((o) => o.w === w && !o.off)) CLASSIC_HIDDEN.add(w); });
+    } catch (e) {}
+  }
 
   const PAGES = [
     { id: "dashboard", label: "Dashboard", icon: "home" },
@@ -260,7 +270,7 @@
         <main class="main" id="view"></main>
       </div>`;
     $("#logout").onclick = logout;
-    $("#siteSel").onchange = (e) => { SITE = e.target.value; try { localStorage.setItem(LSK, SITE); } catch (x) {} renderShell(); route(); };
+    $("#siteSel").onchange = async (e) => { SITE = e.target.value; try { localStorage.setItem(LSK, SITE); } catch (x) {} await refreshHidden(); renderShell(); route(); };
     if ($("#siteAdd")) { $("#siteAdd").onclick = () => siteForm(); $("#siteEdit").onclick = () => siteForm(curSite()); }
     if ($("#viewSite") && $("#viewSite").tagName === "BUTTON") $("#viewSite").onclick = () => siteForm(curSite());
     $("#navT").onclick = () => $("#app").classList.toggle("nav-open");
@@ -333,13 +343,14 @@
   /* ============================ MODAL FORM ============================ */
   /* "Button goes to": pick one of the website's pages, or type any web address */
   const LINKS_LAGOON = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "About us"], ["#events", "Events"], ["#gallery", "Gallery"], ["#private", "Private dining"], ["#gift", "Gift cards"], ["#visit", "Hours & location"], ["#home", "Home"]];
-  const LINKS_CLASSIC = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "Our story"], ["#experience", "The experience"], ["#signatures", "Signature dishes"], ["#events", "Events"], ["#gallery", "Gallery"], ["#reviews", "Reviews"], ["#faq", "Questions & answers"], ["#visit", "Hours & location"], ["#home", "Top of the page"]];
-  const linkList = () => (classic() ? LINKS_CLASSIC : LINKS_LAGOON);
+  const LINKS_CLASSIC = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "Our story"], ["#glance", "Quick facts"], ["#experience", "The experience"], ["#signatures", "Chef's favorites"], ["#wine", "The bar"], ["#events", "Events"], ["#gallery", "Gallery"], ["#reviews", "Guests & reviews"], ["#faq", "Questions & answers"], ["#visit", "Hours & location"], ["#home", "Top of the page"]];
+  const linkList = () => (classic() ? LINKS_CLASSIC.filter(([k]) => !CLASSIC_HIDDEN.has(k.slice(1))) : LINKS_LAGOON);
   let LINK_EXTRA = [];   // extra "a block on a page" choices (header menu editor only)
   const linkPick = (name, value) => {
-    const v = String(value ?? ""), all = [...linkList(), ...LINK_EXTRA.map((g) => g.items).flat()], known = all.some(([k]) => k === v) || v === "";
+    const v = String(value ?? ""), hid = classic() ? LINKS_CLASSIC.find(([k]) => k === v && CLASSIC_HIDDEN.has(k.slice(1))) : null;   // a saved link to a section that is switched off now
+    const all = [...linkList(), ...(hid ? [[hid[0], hid[1] + " (section is hidden)"]] : []), ...LINK_EXTRA.map((g) => g.items).flat()], known = all.some(([k]) => k === v) || v === "";
     const opt = ([k, l]) => `<option value="${esc(k)}" ${v === k ? "selected" : ""}>${esc(l)}</option>`;
-    return `<div class="linkpick" data-lp><select data-lps aria-label="Goes to">${linkList().map(opt).join("")}${LINK_EXTRA.map((g) => `<optgroup label="${esc(g.label)}">${g.items.map(opt).join("")}</optgroup>`).join("")}<option value="" ${v === "" ? "selected" : ""}>No link</option><option value="__other" ${known ? "" : "selected"}>Other web address…</option></select>
+    return `<div class="linkpick" data-lp><select data-lps aria-label="Goes to">${[...linkList(), ...(hid ? [[hid[0], hid[1] + " (section is hidden)"]] : [])].map(opt).join("")}${LINK_EXTRA.map((g) => `<optgroup label="${esc(g.label)}">${g.items.map(opt).join("")}</optgroup>`).join("")}<option value="" ${v === "" ? "selected" : ""}>No link</option><option value="__other" ${known ? "" : "selected"}>Other web address…</option></select>
       <input name="${esc(name)}" data-lpi value="${esc(v)}" placeholder="https://…" ${known ? "hidden" : ""} /></div>`;
   };
   const wireLinks = (root) => $$("[data-lp]", root).forEach((box) => {
@@ -759,36 +770,31 @@
 
   /* ---------- Page layout & looks: choose the blocks (widgets) of each page ---------- */
   VIEWS.layout = async (v) => {
-    const META = window.SW_LAYOUT;
-    if (!META) { v.innerHTML = top("Page layout & looks", "Layout file missing.") + '<div class="empty">layout-meta.js did not load.</div>'; return; }
-    if (classic()) {
-      v.innerHTML = top("Page layout & looks", "") + `<div class="card"><h2>${esc(curSite().name)} uses the classic one-page design</h2>
-        <p style="margin:0 0 10px">Its sections (story, menu, events, gallery, reviews, questions, booking, visit) are built into the page and always appear in this order, so there is no block editor here yet.</p>
-        <p style="margin:0">You can still change everything inside the sections (<a href="#/menu">Menu</a>, <a href="#/events">Events</a>, <a href="#/settings">Restaurant info</a>…) and the top menu in <a href="#/nav">Header menu</a>. Websites built with the newer design (like Saltwater) have the full block editor.</p></div>`;
-      return;
-    }
+    const META = layoutMeta();
+    if (!META) { v.innerHTML = top("Page layout & looks", "Layout file missing.") + '<div class="empty">The layout file did not load.</div>'; return; }
     const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
     const saved = (row?.data?.layout && typeof row.data.layout === "object") ? row.data.layout : {};
     const layout = JSON.parse(JSON.stringify(saved));
     let page = (v._layoutPage && META.pages[v._layoutPage]) ? v._layoutPage : "home", dirty = false;
+    const one = Object.keys(META.pages).length === 1;
     const std = (p) => JSON.parse(JSON.stringify(META.pages[p].def));
     const list = () => (layout[page] = layout[page] || std(page));
-    const MULTI = ["textblock", "cta", "marquee", "gallerystrip"];
+    const MULTI = META.multi || ["textblock", "cta", "marquee", "gallerystrip"];
     const siteUrl = () => (curSite().url || "").replace(/\/?$/, "/");
     function draw() {
       const items = list();
       const free = Object.keys(META.widgets).filter((k) => MULTI.includes(k) || !items.some((o) => o.w === k));
-      v.innerHTML = top("Page layout & looks", "Choose which blocks each page has, in what order, and how they look. Press Save to publish. This works for websites built with the new design (Saltwater).",
+      v.innerHTML = top("Page layout & looks", one ? "Choose which sections the page has, in what order, and how they look. Press Save to publish. Sections you remove are also removed from the header menu." : "Choose which blocks each page has, in what order, and how they look. Press Save to publish.",
         `${curSite().url ? `<a class="btn" target="_blank" rel="noopener" href="${esc(siteUrl() + META.pages[page].url)}">View this page ↗</a>` : ""}<button class="btn" id="lReset">Reset page to standard</button><button class="btn primary" id="lSave" ${dirty ? "" : "disabled"}>Save</button>`) +
-        `<div class="tabs2">${Object.entries(META.pages).map(([k, p]) => `<button class="btn sm ${k === page ? "primary" : ""}" data-pg="${k}">${esc(p.label)}</button>`).join("")}</div>
+        (one ? "" : `<div class="tabs2">${Object.entries(META.pages).map(([k, p]) => `<button class="btn sm ${k === page ? "primary" : ""}" data-pg="${k}">${esc(p.label)}</button>`).join("")}</div>`) + `
         <div class="list lay" id="lst">${items.map((o, i) => { const m = META.widgets[o.w]; if (!m) return "";
           const flds = Object.entries(m.fields || {});
           return `<div class="row-item lay-item ${o.off ? "off" : ""}" data-i="${i}">
-            <div class="row-main"><div class="row-title">${esc(m.label)}${WIDGET_HELP[o.w] ? tip(WIDGET_HELP[o.w]) : ""} ${o.off ? '<span class="pill hidden">hidden</span>' : ""}</div><div class="row-sub">${esc(m.desc)}</div>
+            <div class="row-main"><div class="row-title">${esc(m.label)}${WIDGET_HELP[o.w] || m.desc ? tip(WIDGET_HELP[o.w] || m.desc) : ""} ${o.off ? '<span class="pill hidden">hidden</span>' : ""}</div><div class="row-sub">${esc(m.desc)}</div>
               <div class="lay-ctl">
                 <label class="check"><input type="checkbox" data-f="show" ${o.off ? "" : "checked"}> Show</label>
-                ${m.variants ? `<label class="lay-var">Look <select data-f="v">${m.variants.map(([k, l]) => `<option value="${k}" ${(o.v || m.variants[0][0]) === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : ""}
-                ${o.w === "hero" ? '<a class="btn sm" href="#/slides">Edit photos & buttons</a>' : ""}${o.w === "team" ? '<a class="btn sm" href="#/crew">Edit people</a>' : ""}${o.w === "reviews" ? '<a class="btn sm" href="#/reviews">Approve reviews</a>' : ""}
+                ${m.variants ? `<label class="lay-var">${classic() ? "Background" : "Look"} <select data-f="v">${m.variants.map(([k, l]) => `<option value="${k}" ${(o.v || m.variants[0][0]) === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` : ""}
+                ${o.w === "hero" ? '<a class="btn sm" href="#/slides">Edit photos & buttons</a>' : ""}${o.w === "team" ? '<a class="btn sm" href="#/crew">Edit people</a>' : ""}${o.w === "reviews" && !classic() ? '<a class="btn sm" href="#/reviews">Approve reviews</a>' : ""}${classic() && o.w === "menu" ? '<a class="btn sm" href="#/menu">Edit dishes</a>' : ""}${classic() && o.w === "events" ? '<a class="btn sm" href="#/events">Edit events</a>' : ""}${classic() && o.w === "gallery" ? '<a class="btn sm" href="#/gallery">Edit photos</a>' : ""}
               </div>
               ${flds.length ? `<details class="lay-fields"><summary>Change text &amp; buttons</summary>${flds.map(([k, f]) => { const cur = o[k] !== undefined ? o[k] : f.def;
                 return f.link ? `<div class="field"><span>${esc(f.label)}</span>${linkPick(k, cur)}</div>`
@@ -818,7 +824,7 @@
         try {
           const fresh = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
           await q(sb.from("settings").upsert({ site: SITE, data: { ...(fresh?.data || {}), layout }, updated_at: new Date().toISOString() }));
-          dirty = false; toast("Saved. The website shows the new layout now."); draw();
+          dirty = false; await refreshHidden(); toast("Saved. The website shows the new layout now."); draw();
         } catch (err) { toast(nice(err), true); }
       }
     };
@@ -1035,7 +1041,7 @@
   };
 
   /* ---------- Subscribers & messages ---------- */
-  const EMB_SLUG = { "#reserve": "reserve/", "#menu": "menu/", "#about": "about-us/", "#experience": "experience/", "#signatures": "signature-dishes/", "#events": "events/", "#gallery": "gallery/", "#reviews": "reviews/", "#faq": "questions/", "#visit": "visit/", "#home": "" };
+  const EMB_SLUG = { "#glance": "at-a-glance/", "#wine": "the-bar/", "#reserve": "reserve/", "#menu": "menu/", "#about": "about-us/", "#experience": "experience/", "#signatures": "signature-dishes/", "#events": "events/", "#gallery": "gallery/", "#reviews": "reviews/", "#faq": "questions/", "#visit": "visit/", "#home": "" };
   const LAG_SLUG = { "#reserve": "reserve/", "#menu": "menu/", "#about": "about-us/", "#events": "events/", "#gallery": "gallery/", "#private": "private-dining/", "#gift": "gift-cards/", "#visit": "reserve/#visit", "#home": "" };
   /* a link chosen in the picker → a full web address that works inside an email */
   const absLink = (v) => {
@@ -1259,6 +1265,7 @@
     me = row;
     startIdle();
     await loadSites();
+    await refreshHidden();
     renderShell();
     route();
   }
