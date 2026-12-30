@@ -113,14 +113,36 @@
   }
   function computeHidden(S) {
     const META = window.EMBER_LAYOUT, list = layoutList(S); HIDDEN.clear(); if (!list) return;
-    Object.keys(META.widgets).forEach((w) => { if (!list.some((o) => o.w === w && !o.off)) { const k = w === "hero" ? "home" : w; if (k !== "home") HIDDEN.add(k); } });
+    Object.keys(META.widgets).forEach((w) => { if (META.widgets[w].extra) return; if (!list.some((o) => o.w === w && !o.off)) { const k = w === "hero" ? "home" : w; if (k !== "home") HIDDEN.add(k); } });
   }
-  function applyLayout(S) {
+  /* blocks that can be added more than once (text block, banner, photo strip) are built here */
+  function buildExtra(o, m, gallery) {
+    const f = (k) => { const d = (m.fields[k] || {}).def; return o[k] !== undefined ? o[k] : d; };
+    const el = document.createElement("section"); el.className = "section xblock x-" + o.w;
+    const btn = (label, l, cls) => { const h = link(l); return String(label || "").trim() && h ? `<a class="btn ${cls}" href="${esc(h)}"${/^https?:/i.test(h) ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}</a>` : ""; };
+    if (o.w === "textblock") {
+      el.innerHTML = `<div class="wrap xnarrow"><div class="sec-head">${String(f("eyebrow")).trim() ? `<p class="eyebrow">${esc(f("eyebrow"))}</p>` : ""}<h2>${fmt(f("title"))}</h2></div>${String(f("text")).trim() ? `<p class="xtext">${fmt(f("text"))}</p>` : ""}${btn(f("btn"), f("link"), "btn-gold") ? `<p class="xbtns">${btn(f("btn"), f("link"), "btn-gold")}</p>` : ""}</div>`;
+    } else if (o.w === "cta") {
+      const bs = btn(f("btn"), f("link"), "btn-gold") + btn(f("btn2"), f("link2"), "btn-light");
+      el.innerHTML = `<div class="wrap xnarrow"><h2>${fmt(f("title"))}</h2>${String(f("text")).trim() ? `<p class="xtext">${fmt(f("text"))}</p>` : ""}${bs ? `<p class="xbtns">${bs}</p>` : ""}</div>`;
+      if (!o.v || o.v === "std") el.dataset.look = "dark";            // a banner stands out by default
+    } else if (o.w === "gallerystrip") {
+      const pics = (gallery || []).filter((g) => g.image_url).slice(0, 6);
+      if (!pics.length) { el.hidden = true; return el; }
+      el.innerHTML = `<div class="wrap"><div class="sec-head"><h2>${fmt(f("title"))}</h2></div><div class="xstrip">${pics.map((g) => `<img src="${esc(g.image_url)}" alt="${esc(g.caption || "")}" loading="lazy" onerror="this.style.opacity=0">`).join("")}</div>${btn(f("btn"), f("link"), "btn-gold") ? `<p class="xbtns">${btn(f("btn"), f("link"), "btn-gold")}</p>` : ""}</div>`;
+    }
+    if (m.looks && o.v && o.v !== "std") el.dataset.look = o.v;
+    return el;
+  }
+
+  function applyLayout(S, gallery) {
     const META = window.EMBER_LAYOUT, list = layoutList(S); if (!META || !list) return;
     const main = $("#main"), els = {};
-    Object.entries(META.widgets).forEach(([w, m]) => { const el = main.querySelector(m.sel); if (el) { els[w] = el; el.hidden = true; } });
+    Object.entries(META.widgets).forEach(([w, m]) => { if (m.extra || !m.sel) return; const el = main.querySelector(m.sel); if (el) { els[w] = el; el.hidden = true; } });
     list.forEach((o) => {
-      const el = els[o.w], m = META.widgets[o.w]; if (!el) return;
+      const m = META.widgets[o.w];
+      if (m.extra) { const x = buildExtra(o, m, gallery); main.appendChild(x); if (o.off) x.hidden = true; return; }
+      const el = els[o.w]; if (!el) return;
       main.appendChild(el);                                   // moves the section to its new place
       el.hidden = !!o.off;
       if (m.looks) { if (o.v && o.v !== "std") el.dataset.look = o.v; else delete el.dataset.look; }
@@ -133,6 +155,20 @@
         if (k === "title" || k === "text") t.innerHTML = fmt(v); else t.textContent = v;
       });
     });
+  }
+
+  /* Outside booking page (Cal.com, resmio, OpenTable…). Accepts a link OR the whole <iframe …> code copied from the booking provider. */
+  function bookingInfo(S) {
+    let raw = String(S.reservation_url || "").trim();
+    const m = raw.match(/<iframe[^>]*?\ssrc\s*=\s*["']([^"']+)["']/i);
+    if (m) raw = m[1];
+    raw = raw.replace(/&amp;/g, "&"); if (raw.startsWith("//")) raw = "https:" + raw;
+    const url = /^https:\/\//i.test(raw) ? raw : "";
+    let host = ""; try { host = new URL(url).hostname; } catch (e) {}
+    const isCal = /(^|\.)cal\.com$/i.test(host), isResmio = /(^|\.)resmio\.(com|de)$/i.test(host);
+    const embed = !!url && (S.reservation_embed === true || S.reservation_embed === "true" || isResmio || !!m);   // resmio and pasted iframe code always show on the page
+    const h = Number(S.reservation_height); 
+    return { url, isCal, isResmio, pasted: !!m, embed, height: h >= 300 && h <= 2000 ? h : (isResmio ? 760 : 700) };
   }
 
   /* ---------------- Header menu (edited in the admin panel: Design → Header menu) ---------------- */
@@ -180,11 +216,11 @@
     $("#price").textContent = S.price_range;
     $("#resNote").textContent = S.reservation_note;
     // Optional third-party booking page (Cal.com, OpenTable, Resy, ...). When set, Reserve buttons open it.
-    const bookUrl = /^https:\/\//i.test(String(S.reservation_url || "").trim()) ? String(S.reservation_url).trim() : "";
+    const BK = bookingInfo(S), bookUrl = BK.url;
     const resForm = $("#resForm"), oldExt = $("#extBook");
     if (oldExt) oldExt.remove();
     if (resForm) { resForm.hidden = false; resForm.style.display = ""; }
-    const embed = !!bookUrl && (S.reservation_embed === true || S.reservation_embed === "true");
+    const embed = BK.embed;
     window.__bookUrl = embed ? "" : bookUrl; // embedded: Reserve buttons just scroll to the calendar
     if (bookUrl && resForm) {
       resForm.hidden = true; resForm.style.display = "none";
@@ -192,7 +228,7 @@
       card.className = "res-form reveal in"; card.id = "extBook";
       if (embed) {
         let cal = null;
-        try { const u = new URL(bookUrl); if (/(^|\.)cal\.com$/i.test(u.hostname)) cal = u.pathname.replace(/^\/+|\/+$/g, ""); } catch (e) {}
+        try { const u = new URL(bookUrl); if (BK.isCal) cal = u.pathname.replace(/^\/+|\/+$/g, ""); } catch (e) {}
         card.style.padding = "12px";
         const fallback = '<p class="form-msg" style="margin:10px 6px 4px">Calendar not loading? <a target="_blank" rel="noopener" href="' + esc(bookUrl) + '">Open the booking page</a> or call ' + esc(S.phone) + '.</p>';
         if (cal) {
@@ -203,8 +239,8 @@
           window.Cal("inline", { elementOrSelector: "#calEmbed", calLink: cal, layout: "month_view", config: { layout: "month_view", theme: "light" } });
           window.Cal("ui", { theme: "light", hideEventTypeDetails: true, layout: "month_view" });
         } else {
-          const src = bookUrl + (bookUrl.includes("?") ? "&" : "?") + "embed=true&theme=light&layout=month_view";
-          card.innerHTML = '<iframe title="Book a table" src="' + esc(src) + '" loading="lazy" style="width:100%;height:700px;border:0;border-radius:14px;background:#fff"></iframe>' + fallback;
+          const src = BK.isResmio || BK.pasted ? bookUrl : bookUrl + (bookUrl.includes("?") ? "&" : "?") + "embed=true&theme=light&layout=month_view";
+          card.innerHTML = '<iframe id="bookFrame" title="Book a table" src="' + esc(src) + '" loading="lazy" allow="payment" style="width:100%;height:' + BK.height + 'px;border:0;border-radius:14px;background:#fff"></iframe>' + fallback;
         }
       } else {
         card.innerHTML = '<h3 style="margin:0 0 8px">Book online</h3><p style="margin:0 0 18px">Pick a day and time on our booking page and you will get an email confirmation right away.</p><a class="btn btn-gold btn-block" target="_blank" rel="noopener" href="' + esc(bookUrl) + '">Open booking page</a><p class="form-msg" style="margin-top:12px">Prefer to call? ' + esc(S.phone) + '</p>';
@@ -512,7 +548,7 @@
     renderImages(slides, d.gallery);
     setupForms(d.settings);
     watch();
-    applyLayout(d.settings);
+    applyLayout(d.settings, d.gallery);
     fixLinks();
     unsubscribeFromLink();
     // open straight at the section named in the address (e.g. /about-us/), also after the photos have loaded

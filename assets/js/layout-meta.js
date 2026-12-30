@@ -1,7 +1,7 @@
 /* Ember & Olive: the sections of the page, their order and looks.
    One copy lives in the website (assets/js/) and one in the admin panel (admin/layout-meta-classic.js). */
 window.EMBER_LAYOUT = {
-  multi: [],
+  multi: ["textblock", "cta", "gallerystrip"],
   pages: {
     home: { label: "The page (all sections)", url: "", def: [{ w: "hero" }, { w: "marquee" }, { w: "glance" }, { w: "about" }, { w: "experience" }, { w: "menu" }, { w: "signatures" }, { w: "wine" }, { w: "events" }, { w: "gallery" }, { w: "reviews" }, { w: "faq" }, { w: "reserve" }, { w: "visit" }] },
   },
@@ -58,6 +58,26 @@ window.EMBER_LAYOUT = {
       map: { eyebrow: ".eyebrow", title: "h2" }, fields: {
         eyebrow: { label: "Small line above the heading", def: "Visit us" },
         title: { label: "Heading (put *stars* around words to make them gold italic)", def: "On Harbor Street, *steps from the water*", long: 1 } } },
+    textblock: { extra: 1, label: "Text block", desc: "Your own heading and text, with an optional button. Add as many as you like.", looks: 1,
+      fields: {
+        eyebrow: { label: "Small line above the heading (empty = none)", def: "A note from us" },
+        title: { label: "Heading (put *stars* around words to make them gold italic)", def: "Something *we'd like you to know*", long: 1 },
+        text: { label: "Text", def: "Write anything you like here: a seasonal message, a house rule, news about the kitchen.", long: 1 },
+        btn: { label: "Button text (empty = no button)", def: "" },
+        link: { label: "Button goes to", def: "#reserve", link: 1 } } },
+    cta: { extra: 1, label: "Call-to-action banner", desc: "A centred banner with a headline and up to two buttons. Add as many as you like.", looks: 1,
+      fields: {
+        title: { label: "Heading (put *stars* around words to make them gold italic)", def: "Dinner is *better* together", long: 1 },
+        text: { label: "Text", def: "Book a table, plan a celebration, or send a gift to someone special.", long: 1 },
+        btn: { label: "Button 1 text (empty = no button)", def: "Reserve a table" },
+        link: { label: "Button 1 goes to", def: "#reserve", link: 1 },
+        btn2: { label: "Button 2 text (empty = no button)", def: "See the menu" },
+        link2: { label: "Button 2 goes to", def: "#menu", link: 1 } } },
+    gallerystrip: { extra: 1, label: "Photo strip", desc: "A row of photos from “Gallery” with a button. Add as many as you like.", looks: 1,
+      fields: {
+        title: { label: "Heading (put *stars* around words to make them gold italic)", def: "A *glimpse* of the evening", long: 1 },
+        btn: { label: "Button text (empty = no button)", def: "See all photos" },
+        link: { label: "Button goes to", def: "#gallery", link: 1 } } },
   },
 };
 // widgets that have background looks get the "looks" list as their variants

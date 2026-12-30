@@ -195,3 +195,6 @@ One Supabase project can hold many websites. Each website has an id (`SITE` in i
 - **Mailing list & messages**: write and send news, event invitations and promotions to your subscribers. Needs the `send-campaign` Edge Function (Supabase → Edge Functions → Deploy a new function, paste `supabase/functions/send-campaign/index.ts`) and the same two secrets as `send-confirmation` (BREVO_API_KEY, SENDER_EMAIL).
 - **Clean addresses**: Ember & Olive opens at `/about-us/`, `/menu/`, `/events/` … After changing `index.html`, run `python3 tools/build-ember-pages.py` to refresh those folders.
 - **Page layout & looks for Ember & Olive**: Design → Page layout & looks lists the sections of the one-page site. Show or hide each one, move it up or down, choose a background (standard / warm tint / dark) and edit its small line, heading and text. Put *stars* around words in a heading to make them gold italic. Sections that are hidden disappear from the header menu too.
+
+## resmio (or any outside booking system)
+In resmio: Settings → Integrations → Widgets & newsletter → Booking widget. Design it there, copy the **iframe** code (or only its `src` address). In the admin: Restaurant info → Menu & reservations → paste it into "Outside booking system". The booking window then shows on the Reserve page of the website.

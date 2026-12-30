@@ -98,7 +98,7 @@
     try {
       const row = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
       const M = window.EMBER_LAYOUT, mine = row?.data?.layout?.home, list = Array.isArray(mine) ? mine : M.pages.home.def;
-      Object.keys(M.widgets).forEach((w) => { if (w !== "hero" && !list.some((o) => o.w === w && !o.off)) CLASSIC_HIDDEN.add(w); });
+      Object.keys(M.widgets).forEach((w) => { if (w !== "hero" && !M.widgets[w].extra && !list.some((o) => o.w === w && !o.off)) CLASSIC_HIDDEN.add(w); });
     } catch (e) {}
   }
 
@@ -343,7 +343,7 @@
   /* ============================ MODAL FORM ============================ */
   /* "Button goes to": pick one of the website's pages, or type any web address */
   const LINKS_LAGOON = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "About us"], ["#events", "Events"], ["#gallery", "Gallery"], ["#private", "Private dining"], ["#gift", "Gift cards"], ["#visit", "Hours & location"], ["#home", "Home"]];
-  const LINKS_CLASSIC = [["#reserve", "Reserve a table"], ["#menu", "Menu"], ["#about", "Our story"], ["#glance", "Quick facts"], ["#experience", "The experience"], ["#signatures", "Chef's favorites"], ["#wine", "The bar"], ["#events", "Events"], ["#gallery", "Gallery"], ["#reviews", "Guests & reviews"], ["#faq", "Questions & answers"], ["#visit", "Hours & location"], ["#home", "Top of the page"]];
+  const LINKS_CLASSIC = [["#reserve", "Reserve a table (booking form)"], ["#menu", "Menu"], ["#about", "Our story"], ["#glance", "Quick facts (hours & booking boxes)"], ["#experience", "The experience"], ["#signatures", "Chef's favorites"], ["#wine", "The bar (photo banner)"], ["#events", "Events"], ["#gallery", "Gallery (photos)"], ["#reviews", "Guest reviews"], ["#faq", "Questions & answers"], ["#visit", "Visit us (hours & map)"], ["#home", "Top of the page"]];
   const linkList = () => (classic() ? LINKS_CLASSIC.filter(([k]) => !CLASSIC_HIDDEN.has(k.slice(1))) : LINKS_LAGOON);
   let LINK_EXTRA = [];   // extra "a block on a page" choices (header menu editor only)
   const linkPick = (name, value) => {
@@ -1019,8 +1019,9 @@
     ["Menu & reservations", [
       { k: "menu_notes", label: "Notes under the menu (one per line)", type: "textarea", rows: 3 },
       { k: "reservation_note", label: "Text next to the booking form", type: "textarea", rows: 2 },
-      { k: "reservation_url", label: "Third-party booking page link (optional — Cal.com, OpenTable, Resy…). When filled, Reserve buttons open it instead of the built-in form." },
-      { k: "reservation_embed", label: "Show the booking calendar right on the website (guests type on your page, not on a new tab)", type: "checkbox" },
+      { k: "reservation_url", label: "Outside booking system (optional): resmio, Cal.com, OpenTable…", placeholder: "Paste the iframe code or its address (https://…)", hint: "<b>resmio:</b> in resmio go to Settings → Integrations → Widgets &amp; newsletter → Booking widget, set up colours and opening hours there, then paste the <b>iframe</b> code (or only its <code>src</code> address) here. The booking form then appears on the Reserve page and the website's own form is hidden. Leave empty to use the built-in form." },
+      { k: "reservation_embed", label: "Show the outside booking system right on the website, not in a new tab (always on for resmio and pasted iframe code)", type: "checkbox" },
+      { k: "reservation_height", label: "Height of the booking window in pixels (optional)", type: "number", placeholder: "760", hint: "Make it taller if the booking window shows a scrollbar inside." },
     ]],
   ];
   VIEWS.settings = async (v) => {
@@ -1033,6 +1034,14 @@
       const b = e.target.closest("[data-g]"); if (!b) return;
       const [g, fs] = SETTINGS[+b.dataset.g];
       openForm({ title: g, fields: fs, values: data, onSave: async (d) => {
+        if (typeof d.reservation_url === "string" && d.reservation_url) {                 // pasted <iframe …> code → keep just the address and show it on the page
+          const m = d.reservation_url.match(/<iframe[^>]*?\ssrc\s*=\s*["']([^"']+)["']/i);
+          if (m) { d.reservation_url = m[1].replace(/&amp;/g, "&"); d.reservation_embed = true; }
+          if (d.reservation_url.startsWith("//")) d.reservation_url = "https:" + d.reservation_url;
+          if (/<script/i.test(d.reservation_url)) throw new Error("That is the script version of the widget. Please copy the iframe version instead (or just its address).");
+          if (!/^https:\/\//i.test(d.reservation_url)) throw new Error("The booking address must start with https://");
+        }
+        if (d.reservation_height === null || d.reservation_height === undefined) d.reservation_height = "";
         const fresh = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
         await q(sb.from("settings").upsert({ site: SITE, data: { ...(fresh?.data || {}), ...d }, updated_at: new Date().toISOString() }));
         toast("Saved — the website is updated"); route();
