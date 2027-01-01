@@ -463,3 +463,14 @@ h2 em, h1 em { font-style: italic; color: var(--wine-2); font-weight: 500; }
 .xstrip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .xstrip img { width: 100%; height: 200px; object-fit: cover; border-radius: 14px; background: var(--sand); }
 .x-cta[data-look="dark"] .btn-light, .xblock[data-look="dark"] .btn-light { color: var(--ink); }
+
+/* Mobile comfort: touch-size targets, readable small text, no iOS input zoom */
+@media (max-width: 760px) {
+  .announce-x { width: 44px; height: 44px; right: 2px; display: grid; place-items: center; }
+  .dot { box-sizing: content-box; border-block: 12px solid transparent; background-clip: padding-box; }
+  .brand-sub { font-size: .68rem; }
+  .tag { font-size: .72rem; }
+  small, .res-form small { font-size: .8rem; }
+  input, select, textarea, .search input { font-size: 16px; }
+}
+@media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }
