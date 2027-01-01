@@ -217,9 +217,11 @@ h2 em, h1 em { font-style: italic; color: var(--wine-2); font-weight: 500; }
 /* ---------- Signatures ---------- */
 .sig { background: var(--ink); color: var(--cream); overflow: hidden; }
 .sig h2 em { color: var(--gold-2); }
-.sig-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr); gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 14px; scrollbar-width: thin; scrollbar-color: var(--wine-2) transparent; }
+.sig-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr); gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 2px 16px; margin: -10px -2px 0; scrollbar-width: thin; scrollbar-color: var(--wine-2) transparent; }
 .sig-card { scroll-snap-align: start; background: linear-gradient(160deg, #2c1e19, #1f1512); border: 1px solid rgba(216,183,124,.18); border-radius: var(--radius); padding: 30px 28px; position: relative; min-height: 260px; display: flex; flex-direction: column; transition: transform .5s var(--ease), border-color .4s; }
-.sig-card:hover { transform: translateY(-6px); border-color: rgba(216,183,124,.5); }
+.sig-card:hover { transform: translateY(-4px); border-color: rgba(216,183,124,.55); box-shadow: 0 18px 30px -20px rgba(0,0,0,.8); }
+.sig-card .sig-num { transition: color .4s; }
+.sig-card:hover .sig-num { color: rgba(216,183,124,.6); }
 .sig-num { font-family: var(--serif); font-style: italic; font-size: 3.4rem; color: rgba(216,183,124,.3); line-height: 1; }
 .sig-card h3 { font-size: 1.7rem; margin: 18px 0 8px; }
 .sig-card p { color: #cbbcae; font-size: .93rem; margin: 0 0 18px; flex: 1; }
@@ -240,7 +242,7 @@ h2 em, h1 em { font-style: italic; color: var(--wine-2); font-weight: 500; }
 /* ---------- Events ---------- */
 .events { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 26px; }
 .event { background: #fff; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; transition: transform .5s var(--ease); }
-.event:hover { transform: translateY(-6px); }
+.event:hover { transform: translateY(-4px); box-shadow: 0 22px 38px -24px rgba(43,24,18,.55); }
 .event-img { height: 210px; position: relative; background: linear-gradient(135deg, #6b2a38, #2a1712); overflow: hidden; }
 .event-img img { width: 100%; height: 100%; object-fit: cover; }
 .event-date { position: absolute; left: 16px; top: 16px; background: var(--paper); border-radius: 12px; padding: 8px 12px; text-align: center; line-height: 1; box-shadow: 0 6px 20px -8px rgba(0,0,0,.4); }
@@ -275,7 +277,7 @@ h2 em, h1 em { font-style: italic; color: var(--wine-2); font-weight: 500; }
 /* ---------- Reviews ---------- */
 .rating-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
 .rc { background: #fff; border-radius: var(--radius); padding: 34px 30px; text-align: center; border: 1px solid var(--line); text-decoration: none; transition: transform .4s var(--ease), box-shadow .4s; }
-.rc:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
+.rc:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
 .rc-score { font-family: var(--serif); font-size: 3.8rem; font-weight: 700; color: var(--wine); line-height: 1; }
 .rc-stars { color: var(--gold); letter-spacing: 3px; margin: 8px 0; font-size: 1.05rem; }
 .rc-src { font-weight: 700; }
