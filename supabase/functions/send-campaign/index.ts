@@ -35,8 +35,11 @@ Deno.serve(async (req: Request) => {
     const input = await req.json();
     let c: any;           // the message
     let testTo = "";
-    if (input.test_to) {  // a test goes only to the staff member
-      testTo = String(input.test_to);
+    if (input.test_to) {  // a test goes only to the staff member who is logged in (never to a stranger)
+      const { data: u } = await sb.auth.getUser();
+      const mine = String(u?.user?.email || "").trim().toLowerCase();
+      testTo = String(input.test_to).trim();
+      if (!mine || testTo.toLowerCase() !== mine) return json({ error: "A test message can only be sent to your own email address." }, 400);
       c = { id: null, site: input.site, subject: input.subject, body: input.body, button_label: input.button_label || "", button_link: input.button_link || "", audience: "subscribers" };
     } else {
       const { data } = await sb.from("campaigns").select("*").eq("id", input.id).maybeSingle();
@@ -67,7 +70,13 @@ Deno.serve(async (req: Request) => {
     if (!people.length) return json({ error: "There is nobody to send this to yet." }, 400);
     if (people.length > MAX) return json({ error: `One send can reach ${MAX} people. Your list is bigger, please ask for a batch sender.` }, 400);
 
-    if (!testTo) await sb.from("campaigns").update({ status: "sending", recipients: people.length, error: "" }).eq("id", c.id);
+    if (!testTo) {
+      // claim the message atomically: a second click (or a second tab) cannot send it twice
+      const { data: claimed } = await sb.from("campaigns")
+        .update({ status: "sending", recipients: people.length, error: "", started_at: new Date().toISOString() })
+        .eq("id", c.id).is("started_at", null).neq("status", "sent").select("id");
+      if (!claimed || !claimed.length) return json({ error: "This message is already being sent or was sent." }, 409);
+    }
 
     const paras = String(c.body || "").split(/\n\s*\n/).map((p: string) => `<p style="margin:0 0 16px;line-height:1.6">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
     const safeLink = /^https?:\/\//i.test(c.button_link || "") ? c.button_link : "";
@@ -112,6 +121,7 @@ Deno.serve(async (req: Request) => {
     if (!testTo) {
       await sb.from("campaigns").update({
         status: sent ? "sent" : "failed", sent, failed, error: failed ? lastErr : "", sent_at: new Date().toISOString(),
+        ...(sent ? {} : { started_at: null }),   // nothing went out: allow trying again
       }).eq("id", c.id);
     }
     if (!sent) return json({ error: "The email service said: " + lastErr }, 502);

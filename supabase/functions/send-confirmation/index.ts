@@ -1,4 +1,4 @@
-// Ember & Olive — sends the "your reservation is confirmed" email.
+// Sends the "your table is confirmed" email (works for every website of the shared admin).
 // Called by the admin panel when staff press "Confirm".
 // Needs two secrets (Supabase → Edge Functions → Secrets):
 //   BREVO_API_KEY  – API key from your free Brevo account
@@ -34,13 +34,14 @@ Deno.serve(async (req: Request) => {
     if (r.status !== "confirmed") return json({ error: "Reservation is not confirmed yet." }, 400);
 
     const { data: st } = await sb.from("settings").select("data").eq("site", r.site || "ember").maybeSingle();
+    const { data: si } = await sb.from("sites").select("name").eq("slug", r.site || "ember").maybeSingle();
     const S = (st?.data ?? {}) as Record<string, string>;
 
     const key = Deno.env.get("BREVO_API_KEY");
     const from = Deno.env.get("SENDER_EMAIL");
     if (!key || !from) return json({ error: "Email is not set up yet: add the BREVO_API_KEY and SENDER_EMAIL secrets." }, 500);
 
-    const place = S.name || "Ember & Olive Kitchen & Bar";
+    const place = S.name || si?.name || "our restaurant";
     const when = new Date(r.res_date + "T12:00:00Z").toLocaleDateString("en-US", {
       weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
     });

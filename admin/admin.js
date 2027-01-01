@@ -90,6 +90,8 @@
     reserve: "The booking form. Opening hours come from Restaurant info; bookings arrive in Reservations.",
     private: "The private dining and gift card forms. Texts: Restaurant info → Private dining & gift cards. Requests arrive in Party & gift requests.",
   };
+  const FIXED_DESIGN = ["hinoki"];                    // sites with their own fixed design: no page-layout editor, header-menu editor or gift/party forms
+  const fixedDesign = () => FIXED_DESIGN.includes(curSite().slug);
   const classic = () => curSite().slug === "ember";   // Ember & Olive: classic one-page design (sections), Saltwater-style sites: pages made of blocks
   const layoutMeta = () => (classic() ? window.EMBER_LAYOUT : window.SW_LAYOUT);
   let CLASSIC_HIDDEN = new Set();                      // Ember sections that are switched off (their links are not offered)
@@ -259,7 +261,7 @@
           <div class="brand"><div class="mark">${esc(curSite().name)}</div><div class="sub">Admin panel</div>
             <div class="siteSw"><select id="siteSel" aria-label="Website">${SITES.map((x) => `<option value="${esc(x.slug)}" ${x.slug === SITE ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
             ${isOwner() ? `<div class="siteBtns"><button class="btn sm" id="siteAdd">+ Add website</button><button class="btn sm" id="siteEdit">Edit</button></div>` : ""}</div></div>
-          <nav id="nav">${PAGES.filter((p) => !p.manager || isManager()).map((p) => p.grp
+          <nav id="nav">${PAGES.filter((p) => (!p.manager || isManager()) && !(fixedDesign() && (p.grp === "Design" || ["layout", "nav", "requests"].includes(p.id)))).map((p) => p.grp
             ? `<div class="grp">${p.grp}</div>`
             : `<a data-p="${p.id}" href="#/${p.id}" title="${esc((HELP[p.id] || "").split(". ")[0])}">${svg(p.icon)}<span>${p.label}</span>${p.id === "reservations" ? '<span class="badge" id="newBadge" hidden></span>' : p.id === "requests" ? '<span class="badge" id="reqBadge" hidden></span>' : p.id === "reviews" ? '<span class="badge" id="revBadge" hidden></span>' : ""}</a>`).join("")}</nav>
           <div class="me">
@@ -1264,10 +1266,16 @@
     const last = readLast();
     if (last && Date.now() - last >= IDLE_MS) { try { await sb.auth.signOut(); } catch (e) {} session = null; try { localStorage.removeItem(IDLE_KEY); } catch (e) {} return renderLogin("You were logged out because there was no activity for " + Math.round(IDLE_MS / 60000) + " minutes."); }
     // two-step login: password is right, but the code from the authenticator app is still needed
-    try {
-      const aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (aal.data && aal.data.nextLevel === "aal2" && aal.data.currentLevel !== "aal2") return renderMfa();
-    } catch (e) { console.warn("2FA check failed", e); }
+    // if this check fails we do NOT let the person in (the database also refuses everything without the code)
+    let aal = null;
+    try { aal = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); } catch (e) { aal = { error: e }; }
+    if (!aal || aal.error || !aal.data) {
+      authShell(`<h1>Connection problem</h1><p class="msg err">We could not check your two-step login. Please try again.</p><button class="btn primary block" id="retry">Try again</button> <button class="btn block" id="out">Log out</button>`);
+      $("#retry").onclick = () => location.reload();
+      $("#out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} location.reload(); };
+      return;
+    }
+    if (aal.data.nextLevel === "aal2" && aal.data.currentLevel !== "aal2") return renderMfa();
     const { data: row, error } = await sb.from("staff").select("*").eq("user_id", session.user.id).maybeSingle();
     if (error) { authShell(`<h1>Connection problem</h1><p class="msg err">${esc(nice(error))}</p><p class="hint">Did you run <code>supabase/setup.sql</code>?</p><button class="btn block" id="out">Log out</button>`); $("#out").onclick = logout; return; }
     if (!row) return renderNoAccess();
