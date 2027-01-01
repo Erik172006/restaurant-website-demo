@@ -17,6 +17,8 @@
   const SEC = { home: ["top", ""], menu: ["menu", "menu"], about: ["about", "about-us"], glance: ["glance", "at-a-glance"], experience: ["experience", "experience"], signatures: ["signatures", "signature-dishes"], wine: ["wine", "the-bar"], events: ["events", "events"], gallery: ["gallery", "gallery"], reviews: ["reviews", "reviews"], faq: ["faq", "questions"], reserve: ["reserve", "reserve"], visit: ["visit", "visit"] };
   const BASEP = new URL(document.baseURI).pathname.replace(/[^/]*$/, "");          // e.g. /restaurant-website-demo/
   const urlOfSec = (k) => BASEP + SEC[k][1] + (SEC[k][1] ? "/" : "");
+  // the address bar changes while scrolling (/visit/, /menu/ …), so a relative "admin/" would break: pin it to the site root
+  document.querySelectorAll("a.admin-link").forEach((x) => x.setAttribute("href", BASEP + "admin/"));
   const secOfPath = (p) => {
     const rel = p.startsWith(BASEP) ? p.slice(BASEP.length) : "";
     const r = rel.replace(/index\.html$/, "").replace(/\/+$/, "");
