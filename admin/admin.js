@@ -1141,6 +1141,7 @@
       { k: "gift_amounts", label: "Gift card amounts (separate with commas)", placeholder: "50, 100, 150, 250" },
     ]],
     ["Menu & reservations", [
+      { k: "menu_photos", label: "Dish pictures on the menu (Hinoki website)", type: "select", options: [{ value: "always", label: "Always visible: a round picture next to every dish" }, { value: "hover", label: "Only when hovering a dish (computer), like a pop-up plate" }, { value: "off", label: "Hide dish pictures" }], hint: "Pictures come from each dish’s photo. Dishes without a photo get a drawn plate. Hover mode shows nothing on phones." },
       { k: "menu_notes", label: "Notes under the menu (one per line)", type: "textarea", rows: 3 },
       { k: "reservation_note", label: "Text next to the booking form", type: "textarea", rows: 2 },
       { k: "reservation_url", label: "Outside booking system (optional): resmio, Cal.com, OpenTable…", placeholder: "Paste the iframe code or its address (https://…)", hint: "<b>resmio:</b> in resmio go to Settings → Integrations → Widgets &amp; newsletter → Booking widget, set up colours and opening hours there, then paste the <b>iframe</b> code (or only its <code>src</code> address) here. The booking form then appears on the Reserve page and the website's own form is hidden. Leave empty to use the built-in form." },
