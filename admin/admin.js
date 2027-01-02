@@ -343,6 +343,7 @@
     const p = PENDING; if (!p || p.page !== id) return; PENDING = null;
     setTimeout(() => {
       let btn = null;
+      if (p.focus) { const el = v.querySelector(p.focus); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 2200); } return; }
       if (p.group != null) btn = v.querySelector(`[data-g="${p.group}"]`);
       else if (p.label) {
         const want = p.label.toLowerCase();
@@ -1082,15 +1083,16 @@
         if (e.target.closest("details, summary, button, a")) return;
         const row = e.target.closest("[data-hg]"); if (!row) return;
         const g = groups[+row.dataset.hg], t = g[0].table_name, ex = g[0];
-        let page = { menu_items: "menu", menu_categories: "menu", slides: "slides", events: "events", gallery: "gallery", team_members: "crew", reviews: "reviews" }[t], group = null;
+        let page = { menu_items: "menu", menu_categories: "menu", slides: "slides", events: "events", gallery: "gallery", team_members: "crew", reviews: "reviews" }[t], group = null, focus = "";
         if (t === "settings") {
           const keys = [...new Set(g.flatMap((x) => diffOf(x).map((d) => d[0])))];
           if (keys.length && keys.every((k) => k === "layout")) page = "layout";
           else if (keys.length && keys.every((k) => k === "nav")) page = "nav";
+          else if (keys.length && keys.every((k) => k === "menu_photos")) { page = "menu"; focus = "#pm"; }
           else { page = "settings"; const gi = SETTINGS.findIndex(([, fs]) => fs.some((f) => keys.includes(f.k))); group = gi >= 0 ? gi : null; }
         }
         if (!page) return;
-        PENDING = { page, group, sel: t === "menu_items" ? "dish" : t === "menu_categories" ? "cat" : "", label: t === "settings" || ex.action === "delete" ? "" : nameOfRow(ex) };
+        PENDING = { page, group, focus, sel: t === "menu_items" ? "dish" : t === "menu_categories" ? "cat" : "", label: t === "settings" || ex.action === "delete" ? "" : nameOfRow(ex) };
         if (location.hash === "#/" + page) route(); else location.hash = "#/" + page;
         return;
       }

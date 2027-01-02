@@ -272,3 +272,4 @@ details.guide[open]>summary{margin-bottom:12px}
 .photoMode { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: .88rem; color: var(--muted); }
 .photoMode select { width: auto; min-width: 190px; }
 @media (max-width: 640px) { .photoMode { margin-left: 0; width: 100%; } .photoMode select { flex: 1; } }
+select.flash { outline: 3px solid var(--gold, #c9a25a); outline-offset: 2px; transition: outline-color .4s; }
