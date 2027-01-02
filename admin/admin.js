@@ -332,11 +332,27 @@
     if (!page || (page.manager && !isManager())) id = "dashboard";
     $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.p === id));
     PAGE_ID = id;
-    const v = $("#view"); v.innerHTML = '<div class="spinner"></div>';
-    VIEWS[id](v).catch((err) => { console.error(err); v.innerHTML = `<div class="card"><b>Could not load this page.</b><p class="msg err">${esc(nice(err))}</p></div>`; });
+    const v = $("#view"); v.onclick = null; v.innerHTML = '<div class="spinner"></div>';
+    VIEWS[id](v).then(() => openPending(id, v)).catch((err) => { console.error(err); v.innerHTML = `<div class="card"><b>Could not load this page.</b><p class="msg err">${esc(nice(err))}</p></div>`; });
     scrollTo(0, 0);
   }
 
+  /* "Activity & rollback": clicking a change opens the page and the very pop-up where that change was made */
+  let PENDING = null;
+  function openPending(id, v) {
+    const p = PENDING; if (!p || p.page !== id) return; PENDING = null;
+    setTimeout(() => {
+      let btn = null;
+      if (p.group != null) btn = v.querySelector(`[data-g="${p.group}"]`);
+      else if (p.label) {
+        const want = p.label.toLowerCase();
+        btn = [...v.querySelectorAll(p.sel === "dish" ? '[data-iact="edit"]' : p.sel === "cat" ? '[data-cact="edit"]' : '[data-act="edit"]')]
+          .find((b) => (p.sel === "cat" ? (b.closest(".card-head, .cat-head, .row-item, .row-main")?.textContent || b.parentElement?.parentElement?.textContent || "") : (b.closest(".row-item")?.textContent || "")).toLowerCase().includes(want)) || null;
+      }
+      if (btn) { btn.closest(".row-item, .card")?.scrollIntoView({ block: "center" }); btn.click(); }
+      else if (p.label || p.group != null) toast("That item was changed or removed, so it cannot be opened. It is on this page.");
+    }, 120);
+  }
   let PAGE_ID = "dashboard";
   const tip = (txt) => `<span class="help" tabindex="0" role="note" aria-label="${esc(txt)}" data-tip="${esc(txt)}">?</span>`;
   const top = (title, sub = "", acts = "") => `<div class="topbar"><div><h1>${title}${HELP[PAGE_ID] ? tip(HELP[PAGE_ID]) : ""}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="acts">${acts}</div></div>`;
@@ -1040,14 +1056,30 @@
       `<select id="hArea" aria-label="Show">${Object.entries(AUD_AREA).map(([k, l]) => `<option value="${k}" ${k === area ? "selected" : ""}>${l}</option>`).join("")}</select>`) +
       `<div class="list" id="hl">${groups.length ? groups.map((g, gi) => {
         const d = describeGroup(g), e = g[0], undone = g.every((x) => x.rolled_back_at), diffs = g.length === 1 && e.action === "update" ? diffOf(e) : [];
-        return `<div class="row-item hist ${undone ? "undone" : ""}" data-g="${gi}">
+        return `<div class="row-item hist ${undone ? "undone" : ""}" data-hg="${gi}" title="Click to open where this change was made" style="cursor:pointer">
           <div class="row-main"><div class="row-title">${esc(d.title)} ${undone ? '<span class="pill hidden">undone</span>' : ""}${e.note ? `<span class="pill">${esc(e.note)}</span>` : ""}</div>
             <div class="row-sub">${esc(when(e.created_at))} · ${esc(e.actor_email || "system")}${d.sub ? " · " + esc(d.sub) : ""}</div>
             ${diffs.length ? `<details class="lay-fields"><summary>See what changed</summary>${diffs.slice(0, 12).map(([k, a, b]) => `<div class="diff"><b>${esc(k)}</b><span class="was">${esc(shorten(a, 90)) || "<i>empty</i>"}</span><span class="now">${esc(shorten(b, 90)) || "<i>empty</i>"}</span></div>`).join("")}</details>` : ""}</div>
           <div class="row-acts">${undone ? "" : `<button class="btn sm" data-undo="${gi}" title="Cancel just this change and keep everything after it">Undo this change</button><button class="btn sm danger" data-restore="${gi}" title="Cancel this change and every change made after it">Restore to before this</button>`}</div></div>`; }).join("") : '<div class="empty">No changes recorded yet. Every time you or your team press Save on this website, it appears here.</div>'}</div>`;
     $("#hArea").onchange = (e) => { v._histArea = e.target.value; route(); };
     $("#hl").onclick = async (e) => {
-      const u = e.target.closest("[data-undo]"), r = e.target.closest("[data-restore]"); if (!u && !r) return;
+      const u = e.target.closest("[data-undo]"), r = e.target.closest("[data-restore]");
+      if (!u && !r) {                                        // a click on the change itself: open the page and the pop-up where it was made
+        if (e.target.closest("details, summary, button, a")) return;
+        const row = e.target.closest("[data-hg]"); if (!row) return;
+        const g = groups[+row.dataset.hg], t = g[0].table_name, ex = g[0];
+        let page = { menu_items: "menu", menu_categories: "menu", slides: "slides", events: "events", gallery: "gallery", team_members: "crew", reviews: "reviews" }[t], group = null;
+        if (t === "settings") {
+          const keys = [...new Set(g.flatMap((x) => diffOf(x).map((d) => d[0])))];
+          if (keys.length && keys.every((k) => k === "layout")) page = "layout";
+          else if (keys.length && keys.every((k) => k === "nav")) page = "nav";
+          else { page = "settings"; const gi = SETTINGS.findIndex(([, fs]) => fs.some((f) => keys.includes(f.k))); group = gi >= 0 ? gi : null; }
+        }
+        if (!page) return;
+        PENDING = { page, group, sel: t === "menu_items" ? "dish" : t === "menu_categories" ? "cat" : "", label: t === "settings" || ex.action === "delete" ? "" : nameOfRow(ex) };
+        if (location.hash === "#/" + page) route(); else location.hash = "#/" + page;
+        return;
+      }
       const g = groups[+(u || r).dataset[u ? "undo" : "restore"]];
       let ids, text;
       if (u) { ids = g.filter((x) => !x.rolled_back_at).map((x) => x.id); text = "Undo this change? Everything made after it stays as it is."; }
