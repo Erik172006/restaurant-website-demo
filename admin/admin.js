@@ -50,7 +50,7 @@
     nav: "The menu at the top of every page, and the Explore links in the footer. Change the words, choose where each one goes, add or remove items.",
     settings: "Text and contact details used all over the website: name, story, opening hours, address, links and booking settings.",
     subscribers: "People who joined from the website footer. Send them news, event invitations and promotions from here.",
-    history: "Every change saved on this website, with who made it and when. Undo a single change, or restore the website to how it was before a moment. Each website has its own separate list.",
+    history: "Changes saved on this website, with who made it and when. Quick edits of the same item are shown as one step and steps are kept for 60 days. Undo a single step, or restore the website to how it was before a moment. Each website has its own separate list.",
     team: "Who can log in to this admin panel, and invite links for new team members.",
     account: "Your own name and password.",
   };
@@ -922,7 +922,7 @@
     const a = e.table_name === "settings" ? (e.old_data?.data || {}) : (e.old_data || {}), b = e.table_name === "settings" ? (e.new_data?.data || {}) : (e.new_data || {});
     return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !["created_at", "updated_at", "id", "site"].includes(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => [k, a[k], b[k]]);
   };
-  const nameOfRow = (e) => { const d = e.new_data || e.old_data || {}; return d.title || d.name || d.caption || (d.image_url ? "photo" : ""); };
+  const nameOfRow = (e) => { const d = e.new_data || e.old_data || {}; return e.label || d.title || d.name || d.caption || (d.image_url ? "photo" : ""); };
   function describeGroup(g) {
     const e = g[0], n = g.length, what = AUD_NAME[e.table_name] || e.table_name;
     const verb = { insert: "Added", update: "Changed", delete: "Deleted" }[e.action];
@@ -946,7 +946,7 @@
       if (g && last.actor_email === r.actor_email && last.table_name === r.table_name && last.action === r.action && !r.note && !last.note && Math.abs(new Date(last.created_at) - new Date(r.created_at)) < 20000) g.push(r); else groups.push([r]);
     });
     const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-    v.innerHTML = top("Activity & rollback", `Changes saved on <b>${esc(curSite().name)}</b> only. The newest 400 changes are kept in view.`,
+    v.innerHTML = top("Activity & rollback", `Changes saved on <b>${esc(curSite().name)}</b> only. Quick edits of the same item are shown as one step. Steps are kept for 60 days.`,
       `<select id="hArea" aria-label="Show">${Object.entries(AUD_AREA).map(([k, l]) => `<option value="${k}" ${k === area ? "selected" : ""}>${l}</option>`).join("")}</select>`) +
       `<div class="list" id="hl">${groups.length ? groups.map((g, gi) => {
         const d = describeGroup(g), e = g[0], undone = g.every((x) => x.rolled_back_at), diffs = g.length === 1 && e.action === "update" ? diffOf(e) : [];
@@ -1091,11 +1091,12 @@
     $("#send").onclick = () => openForm({
       title: "Send a message to your mailing list",
       saveLabel: "Send",
-      values: { audience: "subscribers", test_me: true },
+      values: { audience: "subscribers", format: "text", test_me: true },
       fields: [
         { k: "audience", label: "Who gets it", type: "select", options: [{ value: "subscribers", label: `Mailing list subscribers (${rows.length})` }, { value: "all", label: `Subscribers + guests who booked a table and left an email (up to ${guests} more)` }] },
-        { k: "subject", label: "Subject", required: true, placeholder: "e.g. Live jazz this Friday at Saltwater", hint: "This is the headline of the email too." },
-        { k: "body", label: "Message", type: "textarea", rows: 8, required: true, hint: "Plain text. Leave an empty line between paragraphs. Every email gets your name, address and an Unsubscribe link automatically." },
+        { k: "subject", label: "Subject", required: true, placeholder: "e.g. Live jazz this Friday at Saltwater", hint: "In “Plain text” mode this is also the headline of the email." },
+        { k: "format", label: "How do you want to write it?", type: "select", options: [{ value: "text", label: "Plain text (simple, we make it look nice)" }, { value: "html", label: "HTML code (I write my own design)" }] },
+        { k: "body", label: "Message", type: "textarea", rows: 8, required: true, hint: "Plain text: leave an empty line between paragraphs. HTML: paste your code, e.g. &lt;h2&gt;Live jazz&lt;/h2&gt; &lt;p&gt;Friday 8pm&lt;/p&gt;. Scripts, forms and event handlers are removed for safety. Use full https:// addresses for images and links. Every email gets your name, address and an Unsubscribe link automatically — test it first!" },
         { k: "button_label", label: "Button text (optional)", placeholder: "e.g. Reserve a table", half: true },
         { k: "button_link", label: "Button opens", type: "link", half: true },
         { k: "test_me", label: `Only send a test to me (${me.email}) — nothing goes to guests`, type: "checkbox", def: true },
@@ -1104,12 +1105,12 @@
         const link = absLink(d.button_link);
         if (d.button_label && !link) throw new Error("Please choose where the button opens (and add the website address in “Edit” next to the website name if it is missing).");
         if (d.test_me) {
-          await sendFn({ test_to: me.email, site: SITE, subject: d.subject, body: d.body, button_label: d.button_label, button_link: link });
+          await sendFn({ test_to: me.email, site: SITE, subject: d.subject, body: d.body, button_label: d.button_label, button_link: link, is_html: d.format === "html" });
           toast(`Test sent to ${me.email}. Check your inbox (and spam).`); return;
         }
         const n = d.audience === "all" ? "everyone on the list and past guests" : `${rows.length} subscriber${rows.length === 1 ? "" : "s"}`;
         if (!(await confirmBox(`Send “${d.subject}” to ${n}? This cannot be taken back.`, "Send now"))) throw new Error("Cancelled. Nothing was sent.");
-        const c = await q(sb.from("campaigns").insert({ site: SITE, subject: d.subject, body: d.body, button_label: d.button_label, button_link: link, audience: d.audience, created_by: me.email, status: "sending" }).select().single());
+        const c = await q(sb.from("campaigns").insert({ site: SITE, subject: d.subject, body: d.body, button_label: d.button_label, button_link: link, audience: d.audience, is_html: d.format === "html", created_by: me.email, status: "sending" }).select().single());
         try { const r = await sendFn({ id: c.id }); toast(`Sent to ${r.sent} ${r.sent === 1 ? "person" : "people"}${r.failed ? `, ${r.failed} failed` : ""} ✓`); }
         catch (err) { await sb.from("campaigns").update({ status: "failed", error: String(err.message).slice(0, 300) }).eq("id", c.id); route(); throw err; }
         route();

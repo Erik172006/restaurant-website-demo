@@ -16,6 +16,28 @@ const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 const MAX = 400; // most people one send can reach
 
+// The owner may write the message as HTML. Remove what has no place in an email (scripts, frames, forms,
+// inline event handlers, javascript: links) so a slip or a pasted snippet can never do harm.
+const BAD = "script|iframe|object|embed|form|link|meta|base|applet|frame|frameset|noscript|template|svg|math";
+const cleanHtml = (h: string) => {
+  let x = String(h ?? "").slice(0, 100000).replace(/<!--[\s\S]*?-->/g, "");
+  for (let i = 0; i < 5; i++) {
+    const before = x;
+    x = x.replace(new RegExp(`<\\s*(${BAD})\\b[\\s\\S]*?<\\s*\\/\\s*\\1\\s*>`, "gi"), "")
+      .replace(new RegExp(`<\\s*\\/?\\s*(${BAD}|input|button|textarea|select)\\b[^>]*>`, "gi"), "")
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    if (x === before) break;
+  }
+  x = x.replace(/\s(href|src|action|formaction|xlink:href|background)\s*=\s*(["']?)\s*(?:javascript|vbscript|data)\s*:[^"'\s>]*\2/gi, (_m, a) => ` ${a}="#"`);
+  x = x.replace(/<\s*style[\s\S]*?<\s*\/\s*style\s*>/gi, (t) => t.replace(/@import[^;]*;?/gi, "").replace(/expression\s*\(/gi, "").replace(/javascript:/gi, ""));
+  x = x.replace(/url\(\s*(['"]?)\s*(?:javascript|vbscript):[^)]*\)/gi, "none");
+  return x;
+};
+const htmlToText = (h: string) =>
+  h.replace(/<\s*(style|head)[\s\S]*?<\s*\/\s*\1\s*>/gi, "").replace(/<\s*br\s*\/?>|<\s*\/\s*(p|div|h[1-6]|li|tr)\s*>/gi, "\n")
+    .replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const json = (o: unknown, status = 200) =>
@@ -40,7 +62,7 @@ Deno.serve(async (req: Request) => {
       const mine = String(u?.user?.email || "").trim().toLowerCase();
       testTo = String(input.test_to).trim();
       if (!mine || testTo.toLowerCase() !== mine) return json({ error: "A test message can only be sent to your own email address." }, 400);
-      c = { id: null, site: input.site, subject: input.subject, body: input.body, button_label: input.button_label || "", button_link: input.button_link || "", audience: "subscribers" };
+      c = { id: null, site: input.site, subject: input.subject, body: input.body, button_label: input.button_label || "", button_link: input.button_link || "", audience: "subscribers", is_html: input.is_html === true };
     } else {
       const { data } = await sb.from("campaigns").select("*").eq("id", input.id).maybeSingle();
       if (!data) return json({ error: "Message not found." }, 404);
@@ -78,7 +100,11 @@ Deno.serve(async (req: Request) => {
       if (!claimed || !claimed.length) return json({ error: "This message is already being sent or was sent." }, 409);
     }
 
-    const paras = String(c.body || "").split(/\n\s*\n/).map((p: string) => `<p style="margin:0 0 16px;line-height:1.6">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+    const isHtml = c.is_html === true;
+    const bodyText = isHtml ? htmlToText(cleanHtml(c.body)) : String(c.body || "");
+    const paras = isHtml
+      ? cleanHtml(c.body)
+      : String(c.body || "").split(/\n\s*\n/).map((p: string) => `<p style="margin:0 0 16px;line-height:1.6">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
     const safeLink = /^https?:\/\//i.test(c.button_link || "") ? c.button_link : "";
     const button = c.button_label && safeLink
       ? `<p style="margin:24px 0"><a href="${esc(safeLink)}" style="background:#5b1a2c;color:#fff;text-decoration:none;padding:13px 26px;border-radius:999px;font-weight:bold;display:inline-block">${esc(c.button_label)}</a></p>` : "";
@@ -88,13 +114,13 @@ Deno.serve(async (req: Request) => {
       const foot = unsub
         ? `You are receiving this because you joined the mailing list of ${esc(place)}. <a href="${esc(unsub)}" style="color:#7a6a5f">Unsubscribe</a>`
         : `You are receiving this because you have contacted ${esc(place)}. Reply to this email to stop receiving news.`;
-      const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#2b211d;font-size:16px">
-        <h1 style="font-family:Georgia,serif;color:#5b1a2c;font-size:26px;margin:0 0 18px">${esc(c.subject)}</h1>
+      const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:${isHtml ? 640 : 560}px;margin:0 auto;color:#2b211d;font-size:16px">
+        ${isHtml ? "" : `<h1 style="font-family:Georgia,serif;color:#5b1a2c;font-size:26px;margin:0 0 18px">${esc(c.subject)}</h1>`}
         ${paras}${button}
         <hr style="border:0;border-top:1px solid #e7ddd2;margin:28px 0 14px">
         <p style="color:#7a6a5f;font-size:13px;margin:0 0 6px"><b>${esc(place)}</b><br>${esc(S.address || "")} ${S.phone ? "· " + esc(S.phone) : ""}</p>
         <p style="color:#7a6a5f;font-size:12px;margin:0">${foot}</p></div>`;
-      const text = `${c.subject}\n\n${c.body}\n${safeLink && c.button_label ? `\n${c.button_label}: ${safeLink}\n` : ""}\n--\n${place}\n${unsub ? "Unsubscribe: " + unsub : "Reply to this email to stop receiving news."}`;
+      const text = `${c.subject}\n\n${bodyText}\n${safeLink && c.button_label ? `\n${c.button_label}: ${safeLink}\n` : ""}\n--\n${place}\n${unsub ? "Unsubscribe: " + unsub : "Reply to this email to stop receiving news."}`;
       return { html, text, unsub };
     };
 

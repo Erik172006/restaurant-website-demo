@@ -114,6 +114,7 @@ create table if not exists public.campaigns (
   body         text not null default '',
   button_label text not null default '',
   button_link  text not null default '',
+  is_html      boolean not null default false,   -- true: the body is HTML written by the owner (cleaned by send-campaign)
   audience     text not null default 'subscribers' check (audience in ('subscribers','all')),
   recipients   int  not null default 0,
   sent         int  not null default 0,
