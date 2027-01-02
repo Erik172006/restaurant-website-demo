@@ -37,7 +37,7 @@
 
   /* What each admin section changes / where it shows on the website (the "?" notes) */
   const HELP = {
-    dashboard: "Your starting point: new bookings, today's guests and shortcuts. Nothing here changes the website.",
+    dashboard: "How many people visit this website, from which countries and pages, plus new bookings and shortcuts. Nothing here changes the website.",
     reservations: "Table requests that guests send from the website's booking form. Confirm or decline them here. Confirming can also email the guest.",
     requests: "Private dining and gift card enquiries sent from the Private dining & gifts page. Mark them as contacted or done.",
     menu: "The dishes and prices on the Menu page, and the menu cards on the home page. Tick “sold out” to grey a dish out. Tag a dish “signature” to show it in House favorites.",
@@ -454,27 +454,120 @@
   const VIEWS = {};
 
   /* ---------- Dashboard ---------- */
+  let dashDays = 30;
+  const nf = (n) => Number(n || 0).toLocaleString("en-US");
+  const regionName = (() => { try { const d = new Intl.DisplayNames(["en"], { type: "region" }); return (c) => { try { return d.of(c) || c; } catch (e) { return c; } }; } catch (e) { return (c) => c; } })();
+  const flag = (c) => /^[A-Z]{2}$/.test(c) ? String.fromCodePoint(...[...c].map((x) => 127397 + x.charCodeAt(0))) : "🌐";
+  const srcName = (h) => {
+    if (!h) return "Direct / unknown";
+    const m = [[/google\./, "Google"], [/instagram\./, "Instagram"], [/facebook\.|fb\.com|fb\.me/, "Facebook"], [/^t\.co$|twitter\.|x\.com/, "X / Twitter"], [/tiktok\./, "TikTok"], [/tripadvisor\./, "TripAdvisor"], [/bing\./, "Bing"], [/yandex\./, "Yandex"], [/duckduckgo\./, "DuckDuckGo"], [/youtube\.|youtu\.be/, "YouTube"], [/telegram\.|t\.me/, "Telegram"], [/whatsapp\./, "WhatsApp"], [/linkedin\.|lnkd\.in/, "LinkedIn"]].find(([re]) => re.test(h));
+    return m ? m[1] : h;
+  };
+  const pageName = (p) => { const s = String(p || "/").replace(/^\/+|\/+$/g, ""); if (!s) return "Home page"; const t = s.split("/").pop().replace(/\.html$/, "").replace(/-/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const delta = (cur, prev) => {
+    if (!prev && !cur) return `<span class="dl flat">no visits yet</span>`;
+    if (!prev) return `<span class="dl up">new</span>`;
+    const p = Math.round(((cur - prev) / prev) * 100);
+    return `<span class="dl ${p > 0 ? "up" : p < 0 ? "down" : "flat"}">${p > 0 ? "▲" : p < 0 ? "▼" : "•"} ${Math.abs(p)}% vs. previous ${dashDays} days</span>`;
+  };
+  const bars = (rows, label, val, fmt = (x) => x) => {
+    const max = Math.max(1, ...rows.map(val));
+    return rows.length ? `<div class="bars">${rows.map((r) => `<div class="bar"><div class="bl">${label(r)}</div><div class="bt"><i style="width:${Math.max(3, Math.round((val(r) / max) * 100))}%"></i></div><div class="bn">${fmt(val(r))}</div></div>`).join("")}</div>` : `<div class="empty small">No data yet.</div>`;
+  };
+  const chartW = () => (innerWidth < 700 ? 330 : 640);   // real pixels on phones, so the numbers stay readable
+  function areaChart(daily) {
+    const W = chartW(), H = 200, P = { l: 34, r: 10, t: 14, b: 26 };
+    const n = daily.length, max = Math.max(3, ...daily.map((d) => d.visitors));
+    const nice = max <= 5 ? max : Math.ceil(max / 5) * 5;
+    const x = (i) => P.l + (n === 1 ? (W - P.l - P.r) / 2 : (i / (n - 1)) * (W - P.l - P.r));
+    const y = (v) => P.t + (1 - v / nice) * (H - P.t - P.b);
+    const pts = daily.map((d, i) => [x(i), y(d.visitors)]);
+    const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    const area = `${line} L${pts[n - 1][0].toFixed(1)} ${H - P.b} L${pts[0][0].toFixed(1)} ${H - P.b} Z`;
+    const grid = [0, 0.5, 1].map((f) => { const v = Math.round(nice * f), yy = y(nice * f); return `<line x1="${P.l}" x2="${W - P.r}" y1="${yy}" y2="${yy}" class="g"/><text x="${P.l - 6}" y="${yy + 4}" text-anchor="end">${v}</text>`; }).join("");
+    const lbl = [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i).map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${fmtDate(daily[i].d, { month: "short", day: "numeric" })}</text>`).join("");
+    return `<div class="chart" id="dchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Visitors per day">${grid}${lbl}
+      <defs><linearGradient id="dg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7a2a3e" stop-opacity=".28"/><stop offset="1" stop-color="#7a2a3e" stop-opacity="0"/></linearGradient></defs>
+      <path d="${area}" fill="url(#dg)"/><path d="${line}" class="ln"/><g id="dhov" hidden><line class="hl" y1="${P.t}" y2="${H - P.b}"/><circle r="4.5" class="hd"/></g></svg>
+      <div class="tip" id="dtip" hidden></div></div>`;
+  }
+  function wireChart(daily) {
+    const box = $("#dchart"); if (!box || !daily.length) return;
+    const svg = box.querySelector("svg"), hov = $("#dhov"), tip = $("#dtip"), W = chartW(), Pl = 34, Pr = 10, n = daily.length;
+    const max = Math.max(3, ...daily.map((d) => d.visitors)), nice = max <= 5 ? max : Math.ceil(max / 5) * 5, H = 200, Pt = 14, Pb = 26;
+    const on = (e) => {
+      const r = svg.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(n - 1, Math.round(n === 1 ? 0 : ((px - Pl) / (W - Pl - Pr)) * (n - 1)))); const d = daily[i];
+      const cx = Pl + (n === 1 ? (W - Pl - Pr) / 2 : (i / (n - 1)) * (W - Pl - Pr)), cy = Pt + (1 - d.visitors / nice) * (H - Pt - Pb);
+      hov.hidden = false; hov.querySelector("line").setAttribute("x1", cx); hov.querySelector("line").setAttribute("x2", cx); hov.querySelector("circle").setAttribute("cx", cx); hov.querySelector("circle").setAttribute("cy", cy);
+      tip.hidden = false; tip.innerHTML = `<b>${fmtDate(d.d, { weekday: "short", month: "short", day: "numeric" })}</b><br>${nf(d.visitors)} visitor${d.visitors === 1 ? "" : "s"} · ${nf(d.views)} page view${d.views === 1 ? "" : "s"}`;
+      tip.style.left = Math.min(Math.max((cx / W) * r.width, 70), r.width - 70) + "px";
+    };
+    box.addEventListener("pointermove", on); box.addEventListener("pointerdown", on);
+    box.addEventListener("pointerleave", () => { hov.hidden = true; tip.hidden = true; });
+  }
+
   VIEWS.dashboard = async (v) => {
-    const t = todayISO();
-    const [newRes, upcoming, items, subs] = await Promise.all([
+    const t = todayISO(), tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } })();
+    const [newRes, upcoming, items, subs, stats] = await Promise.all([
       sel("reservations", "id", { count: "exact", head: true }).eq("status", "new"),
       q(sel("reservations", "*").gte("res_date", t).in("status", ["new", "confirmed"]).order("res_date").order("res_time").limit(8)),
       sel("menu_items", "id", { count: "exact", head: true }),
       isManager() ? sel("subscribers", "id", { count: "exact", head: true }) : Promise.resolve({ count: null }),
+      sb.rpc("dash_stats", { p_site: SITE, p_days: dashDays, p_tz: tz }).then((r) => r, (e) => ({ error: e })),
     ]);
     const todayList = upcoming.filter((r) => r.res_date === t);
     const guestsToday = todayList.reduce((s, r) => s + r.guests, 0);
     const hello = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening";
+    const S = stats && !stats.error ? stats.data : null;
+    let visits;
+    if (!S) {
+      visits = `<div class="card"><h2>Website visitors</h2><div class="empty">The visitor statistics could not be loaded${stats && stats.error ? ": " + esc(stats.error.message || "") : ""}. Please refresh the page.</div></div>`;
+    } else {
+      const retPct = S.visitors ? Math.round((S.returning / S.visitors) * 100) : 0;
+      const totalDev = S.devices.reduce((s, d) => s + d.visitors, 0) || 1;
+      const devCol = { mobile: "#7a2a3e", desktop: "#c19a5b", tablet: "#2f7a3a" };
+      const devNice = { mobile: "Phone", desktop: "Computer", tablet: "Tablet" };
+      const maxH = Math.max(1, ...S.hours.map((h) => h.views));
+      const knownC = S.countries.filter((c) => c.c);
+      const unk = S.countries.find((c) => !c.c);
+      visits = `
+      <div class="card dash-head"><div class="dh-l"><h2>Website visitors <span class="live"><i></i>${nf(S.live)} on the site now</span></h2><div class="sub">${esc(curSite().name)} · counted without cookies, no personal data stored</div></div>
+        <div class="seg" id="dRange" role="group" aria-label="Period">${[7, 30, 90].map((d) => `<button type="button" data-d="${d}" aria-pressed="${d === dashDays}">${d} days</button>`).join("")}</div></div>
+      <div class="kpis vis">
+        <div class="kpi"><div class="n">${nf(S.visitors)}</div><div class="l">Visitors</div>${delta(S.visitors, S.prev_visitors)}</div>
+        <div class="kpi"><div class="n">${nf(S.views)}</div><div class="l">Pages viewed</div>${delta(S.views, S.prev_views)}</div>
+        <div class="kpi"><div class="n">${nf(S.today)}</div><div class="l">Visitors today</div><span class="dl flat">${S.visitors ? "≈ " + nf(Math.round(S.visitors / S.days)) + " a day on average" : "&nbsp;"}</span></div>
+        <div class="kpi"><div class="n">${retPct}%</div><div class="l">Came back again</div><span class="dl flat">${nf(S.returning)} of ${nf(S.visitors)} had visited before</span></div>
+      </div>
+      <div class="card"><h2>Visitors per day</h2>${S.views ? areaChart(S.daily) : `<div class="empty">No visits counted yet. Visits appear here a few seconds after someone opens your website (your own visits while you are logged in to this admin are not counted).</div>`}</div>
+      <div class="grid2 dgrid">
+        <div class="card"><h2>Where visitors come from</h2>${knownC.length || unk ? bars(knownC, (c) => `<span class="fl">${flag(c.c)}</span> ${esc(regionName(c.c))}`, (c) => c.visitors) : `<div class="empty small">No data yet.</div>`}${unk && knownC.length ? `<div class="note">${nf(unk.visitors)} visitor${unk.visitors === 1 ? "" : "s"} with unknown country</div>` : ""}${unk && !knownC.length ? `<div class="note">Country is not known yet for ${nf(unk.visitors)} visitor${unk.visitors === 1 ? "" : "s"}.</div>` : ""}</div>
+        <div class="card"><h2>How they found you</h2>${bars(S.sources, (s) => esc(srcName(s.s)), (s) => s.visitors)}</div>
+        <div class="card"><h2>Most viewed pages</h2>${bars(S.pages, (p) => esc(pageName(p.p)), (p) => p.views)}</div>
+        <div class="card"><h2>Phone or computer</h2>${S.devices.length ? `<div class="stack">${S.devices.map((d) => `<i style="width:${(d.visitors / totalDev) * 100}%;background:${devCol[d.d] || "#999"}"></i>`).join("")}</div>
+          <div class="legend">${S.devices.map((d) => `<span><b style="background:${devCol[d.d] || "#999"}"></b>${devNice[d.d] || d.d} <em>${Math.round((d.visitors / totalDev) * 100)}%</em></span>`).join("")}</div>` : `<div class="empty small">No data yet.</div>`}
+          <h3 class="mini">Busiest hours</h3><div class="hours" title="Page views by hour of the day">${S.hours.map((h) => `<i style="height:${Math.max(4, Math.round((h.views / maxH) * 100))}%" title="${String(h.h).padStart(2, "0")}:00 · ${h.views} views"></i>`).join("")}</div>
+          <div class="hl2"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div></div>
+      </div>`;
+    }
     v.innerHTML = top(`${hello}${me.full_name ? ", " + esc(me.full_name.split(" ")[0]) : ""}`, fmtDate(t, { weekday: "long", month: "long", day: "numeric" }),
-      `<a class="btn" href="../" target="_blank">View website ↗</a>`) + `
-      <div class="kpis">
+      `<a class="btn" href="../" target="_blank">View website ↗</a>`) + visits + `
+      <div class="kpis biz">
         <div class="kpi"><div class="n">${newRes.count ?? 0}</div><div class="l">New reservation requests</div></div>
         <div class="kpi"><div class="n">${todayList.length}</div><div class="l">Bookings today · ${guestsToday} guests</div></div>
         <div class="kpi"><div class="n">${items.count ?? 0}</div><div class="l">Dishes on the menu</div></div>
         <div class="kpi"><div class="n">${subs.count ?? "—"}</div><div class="l">Mailing list subscribers</div></div>
       </div>
       <div id="mfaNudge"></div>
-      <div class="card guide"><h2>Where do I change…?</h2><div class="where">
+      <div class="card"><h2>Upcoming reservations</h2>${upcoming.length ? `<div class="list">${upcoming.map((r) => `
+        <div class="row-item"><div class="res-when" style="min-width:74px"><b>${new Date(r.res_date + "T00:00").getDate()}</b><span>${fmtDate(r.res_date, { month: "short" })}</span></div>
+        <div class="row-main"><div class="row-title">${esc(r.name)} <span class="pill ${r.status}">${r.status}</span></div><div class="row-sub">${esc(r.res_time)} · ${r.guests} guests · ${esc(r.phone)}</div></div></div>`).join("")}</div>
+        <p style="margin:14px 0 0"><a href="#/reservations">Manage all reservations →</a></p>` : `<div class="empty">No upcoming reservations yet.</div>`}</div>
+      <div class="card"><h2>Quick actions</h2><div class="toolbar" style="margin:0">
+        <a class="btn" href="#/menu">+ Add a dish</a><a class="btn" href="#/events">+ Add an event</a><a class="btn" href="#/slides">Change home slides</a><a class="btn" href="#/gallery">Upload photos</a><a class="btn" href="#/reviews">Approve reviews</a><a class="btn" href="#/requests">Party &amp; gift requests</a>
+        ${isManager() ? `<a class="btn" href="#/team">Invite a team member</a>` : ""}</div></div>
+      <details class="card guide"><summary><h2 style="display:inline">Where do I change…?</h2></summary><div class="where">
         <div><b>Top menu (header)</b><span>Words, order and where each item goes → <a href="#/nav">Header menu</a></span></div>
         <div><b>News & promotions to guests</b><span>Write and send emails → <a href="#/subscribers">Mailing list &amp; messages</a></span></div>
         <div><b>Made a mistake?</b><span>See every change and undo it → <a href="#/history">Activity &amp; rollback</a></span></div>
@@ -485,14 +578,9 @@
         <div><b>Events page</b><span><a href="#/events">Events</a></span></div>
         <div><b>Gallery page</b><span><a href="#/gallery">Gallery</a></span></div>
         <div><b>Reserve page</b><span>Hours, phone, address → <a href="#/settings">Restaurant info</a> · Bookings → <a href="#/reservations">Reservations</a></span></div>
-        <div><b>Private dining &amp; gifts page</b><span>Texts → <a href="#/settings">Restaurant info</a> · Requests → <a href="#/requests">Party &amp; gift requests</a></span></div></div></div>
-      <div class="card"><h2>Upcoming reservations</h2>${upcoming.length ? `<div class="list">${upcoming.map((r) => `
-        <div class="row-item"><div class="res-when" style="min-width:74px"><b>${new Date(r.res_date + "T00:00").getDate()}</b><span>${fmtDate(r.res_date, { month: "short" })}</span></div>
-        <div class="row-main"><div class="row-title">${esc(r.name)} <span class="pill ${r.status}">${r.status}</span></div><div class="row-sub">${esc(r.res_time)} · ${r.guests} guests · ${esc(r.phone)}</div></div></div>`).join("")}</div>
-        <p style="margin:14px 0 0"><a href="#/reservations">Manage all reservations →</a></p>` : `<div class="empty">No upcoming reservations yet.</div>`}</div>
-      <div class="card"><h2>Quick actions</h2><div class="toolbar" style="margin:0">
-        <a class="btn" href="#/menu">+ Add a dish</a><a class="btn" href="#/events">+ Add an event</a><a class="btn" href="#/slides">Change home slides</a><a class="btn" href="#/gallery">Upload photos</a><a class="btn" href="#/reviews">Approve reviews</a><a class="btn" href="#/requests">Party &amp; gift requests</a>
-        ${isManager() ? `<a class="btn" href="#/team">Invite a team member</a>` : ""}</div></div>`;
+        <div><b>Private dining &amp; gifts page</b><span>Texts → <a href="#/settings">Restaurant info</a> · Requests → <a href="#/requests">Party &amp; gift requests</a></span></div></div></details>`;
+    const rg = $("#dRange"); if (rg) rg.onclick = (e) => { const b = e.target.closest("button[data-d]"); if (b) { dashDays = +b.dataset.d; route(); } };
+    if (S && S.views) wireChart(S.daily);
     VIEWS._nudge();
   };
 
@@ -1262,6 +1350,7 @@
     if (!configured || !sb) { root.innerHTML = notConfiguredHTML(); return; }
     const { data } = await sb.auth.getSession();
     session = data.session;
+    try { if (session) localStorage.setItem("sola_staff", "1"); } catch (e) {}   // the public websites do not count visits made by logged-in staff
     if (!session) return renderLogin();
     // left the computer for too long (even with the browser closed)? log out
     const last = readLast();

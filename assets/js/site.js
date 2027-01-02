@@ -539,7 +539,25 @@
   }
 
   /* ---------------- Boot ---------------- */
+  /* ---------------- visitor counter (no cookies, no IP stored; shown in the admin Dashboard) ---------------- */
+  function track() {
+    try {
+      if (!LIVE || navigator.doNotTrack === "1" || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return;
+      if (localStorage.getItem("sola_staff") === "1") return;               // staff who are logged in to the admin are not counted
+      const KEY = "sola_vid_" + SITE; let vid = localStorage.getItem(KEY);
+      if (!vid) { vid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/-/g, ""); localStorage.setItem(KEY, vid); }
+      let ref = ""; try { const u = new URL(document.referrer); if (u.hostname !== location.hostname) ref = u.hostname; } catch (e) {}
+      const w = Math.min(screen.width || 1024, innerWidth || 1024);
+      const path = location.pathname.split("/").slice(2).join("/").replace(/index\.html$/, "");   // without the repository name
+      fetch(CFG.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/track", {
+        method: "POST", keepalive: true, headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY },
+        body: JSON.stringify({ site: SITE, path: "/" + path, ref, vid, device: w < 700 ? "mobile" : w < 1100 ? "tablet" : "desktop" }),
+      }).catch(() => {});
+    } catch (e) {}
+  }
+
   (async () => {
+    track();
     const watch = setupChrome();
     const d = await load();
     renderSettings(d.settings);
