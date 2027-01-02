@@ -264,3 +264,11 @@ details.guide[open]>summary{margin-bottom:12px}
 .main { overflow-x: clip; min-width: 0; }
 .dh-r{display:flex;align-items:center;gap:10px;margin-left:auto}.dh-r .upd{color:var(--muted);font-size:.78rem;white-space:nowrap}
 @media (max-width:600px){.dh-r{margin-left:0;width:100%;justify-content:space-between}}
+
+/* menu: every dish row has a picture slot (your photo, a drawn plate, or a letter) and the website picture mode */
+.thumb.drawn { border-radius: 50%; }
+.thumb.ph { display: grid; place-items: center; color: #e9d8c4; font: 600 1.3rem/1 var(--serif, Georgia, serif); border-radius: 50%; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.photoMode { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: .88rem; color: var(--muted); }
+.photoMode select { width: auto; min-width: 190px; }
+@media (max-width: 640px) { .photoMode { margin-left: 0; width: 100%; } .photoMode select { flex: 1; } }

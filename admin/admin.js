@@ -683,11 +683,18 @@
       { k: "image_url", label: "Photo (optional)", type: "image" },
       { k: "available", label: "Available (uncheck to show “Sold out”)", type: "checkbox", def: true },
     ];
+    const setRow = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+    const photoMode = ["always", "hover", "off"].includes(setRow?.data?.menu_photos) ? setRow.data.menu_photos : "always";
+    const DISH_HAVE = "agedashi-tofu asparagus-bacon black-sesame-pudding chicken-skin chicken-thigh-tare cucumber-salad edamame garden-ramen gyoza hamachi-crudo highball hojicha junmai-glass karaage matcha-ice-cream ochazuke pork-belly-miso potato-salad sake-flight salmon-sashimi sashimi-moriawase shiitake shoyu-ramen spicy-miso-ramen tsukune tuna-tataki yuzu-sour".split(" ");
+    const slug = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const drawn = (n) => SITE === "hinoki" && DISH_HAVE.includes(slug(n)) ? `https://erik172006.github.io/hinoki-demo/assets/img/dishes/${slug(n)}.svg` : "";
     const ql = menuSearch.toLowerCase();
     const match = (i) => !ql || (i.name + " " + i.description + " " + (i.tags || []).join(" ")).toLowerCase().includes(ql);
 
     v.innerHTML = top("Menu", `${cats.length} categories · ${items.length} dishes`, `<button class="btn" id="addCat">+ Category</button><button class="btn primary" id="addItem" ${cats.length ? "" : "disabled"}>+ Add dish</button>`) + `
-      <div class="toolbar"><input id="ms" type="search" placeholder="Search dishes…" value="${esc(menuSearch)}" /></div>
+      <div class="toolbar"><input id="ms" type="search" placeholder="Search dishes…" value="${esc(menuSearch)}" />
+        <label class="photoMode">Dish pictures on the website ${tip("Always: a round picture next to every dish. Hover: a pop-up plate on computers only. Hide: no pictures. Dishes without a photo show a drawn plate (Hinoki) or nothing. Used by the Hinoki website.")}
+          <select id="pm" aria-label="Dish pictures on the website"><option value="always" ${photoMode === "always" ? "selected" : ""}>Always visible</option><option value="hover" ${photoMode === "hover" ? "selected" : ""}>Only on hover (computer)</option><option value="off" ${photoMode === "off" ? "selected" : ""}>Hide pictures</option></select></label></div>
       <div id="cats">${cats.length ? cats.map((c, ci) => {
         const list = items.filter((i) => i.category_id === c.id);
         const shown = list.filter(match);
@@ -703,7 +710,7 @@
             </div></div>
           <div class="list">${shown.length ? shown.map((it) => { const ii = list.indexOf(it); return `
             <div class="row-item ${it.available ? "" : "off"}">
-              ${it.image_url ? `<img class="thumb" src="${esc(it.image_url)}" alt="" onerror="this.style.visibility='hidden'">` : ""}
+              ${(() => { const pic = it.image_url || drawn(it.name); return pic ? `<img class="thumb${it.image_url ? "" : " drawn"}" src="${esc(pic)}" alt="" title="${it.image_url ? "Your photo" : "No photo yet: a drawn plate is shown. Click Edit to add a photo."}" onerror="this.outerHTML='<span class=&quot;thumb ph&quot;>${esc((it.name || "?")[0])}</span>'">` : `<span class="thumb ph" title="No photo yet. Click Edit to add one.">${esc((it.name || "?")[0])}</span>`; })()}
               <div class="row-main"><div class="row-title">${esc(it.name)} ${(it.tags || []).map((t) => `<span class="pill">${esc(t)}</span>`).join("")} ${it.available ? "" : '<span class="pill declined">sold out</span>'}</div>
                 <div class="row-sub">${esc(it.description) || "<i>No description</i>"}</div></div>
               <div class="price">${money(it.price)}</div>
@@ -716,6 +723,13 @@
               </div></div>`; }).join("") : `<div class="empty">No dishes yet — click “+ Dish”.</div>`}</div></div>`;
       }).join("") : `<div class="empty">Start by adding a category, e.g. “Starters”.</div>`}</div>`;
 
+    $("#pm").onchange = async (e) => {
+      try {
+        const fresh = await q(sb.from("settings").select("data").eq("site", SITE).maybeSingle());
+        await q(sb.from("settings").upsert({ site: SITE, data: { ...(fresh?.data || {}), menu_photos: e.target.value }, updated_at: new Date().toISOString() }));
+        toast("Saved — the website is updated");
+      } catch (err) { toast(nice(err), true); }
+    };
     const ms = $("#ms"); ms.oninput = () => { menuSearch = ms.value; clearTimeout(ms._t); ms._t = setTimeout(() => { route(); setTimeout(() => { const n = $("#ms"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 30); }, 250); };
     const addItem = (catId) => openForm({ title: "Add a dish", fields: itemFields(), values: { category_id: catId ?? cats[0]?.id, available: true },
       onSave: async (d) => { d.sort = items.filter((i) => i.category_id === d.category_id).reduce((m, i) => Math.max(m, i.sort), 0) + 1; await q(sb.from("menu_items").insert({ ...d, site: SITE })); toast("Dish added"); route(); } });
