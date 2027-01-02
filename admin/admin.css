@@ -262,3 +262,5 @@ details.guide>summary h2::after{content:" ▾";color:var(--muted);font-size:.8em
 details.guide[open]>summary{margin-bottom:12px}
 @media (max-width:600px){.bar{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto}.kpis.vis .n{font-size:2rem}}
 .main { overflow-x: clip; min-width: 0; }
+.dh-r{display:flex;align-items:center;gap:10px;margin-left:auto}.dh-r .upd{color:var(--muted);font-size:.78rem;white-space:nowrap}
+@media (max-width:600px){.dh-r{margin-left:0;width:100%;justify-content:space-between}}

@@ -533,6 +533,7 @@
       const unk = S.countries.find((c) => !c.c);
       visits = `
       <div class="card dash-head"><div class="dh-l"><h2>Website visitors <span class="live"><i></i>${nf(S.live)} on the site now</span></h2><div class="sub">${esc(curSite().name)} · counted without cookies, no personal data stored</div></div>
+        <div class="dh-r"><button type="button" class="btn sm" id="dRefresh" title="Load the newest numbers">↻ Refresh</button><span class="upd">Updated ${new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}</span></div>
         <div class="seg" id="dRange" role="group" aria-label="Period">${[7, 30, 90].map((d) => `<button type="button" data-d="${d}" aria-pressed="${d === dashDays}">${d} days</button>`).join("")}</div></div>
       <div class="kpis vis">
         <div class="kpi"><div class="n">${nf(S.visitors)}</div><div class="l">Visitors</div>${delta(S.visitors, S.prev_visitors)}</div>
@@ -579,7 +580,8 @@
         <div><b>Gallery page</b><span><a href="#/gallery">Gallery</a></span></div>
         <div><b>Reserve page</b><span>Hours, phone, address → <a href="#/settings">Restaurant info</a> · Bookings → <a href="#/reservations">Reservations</a></span></div>
         <div><b>Private dining &amp; gifts page</b><span>Texts → <a href="#/settings">Restaurant info</a> · Requests → <a href="#/requests">Party &amp; gift requests</a></span></div></div></details>`;
-    const rg = $("#dRange"); if (rg) rg.onclick = (e) => { const b = e.target.closest("button[data-d]"); if (b) { dashDays = +b.dataset.d; route(); } };
+    const rf = $("#dRefresh"); if (rf) rf.onclick = () => { rf.disabled = true; rf.textContent = "Refreshing…"; route(); };
+        const rg = $("#dRange"); if (rg) rg.onclick = (e) => { const b = e.target.closest("button[data-d]"); if (b) { dashDays = +b.dataset.d; route(); } };
     if (S && S.views) wireChart(S.daily);
     VIEWS._nudge();
   };
