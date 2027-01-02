@@ -809,13 +809,14 @@
 
   VIEWS.events = simpleList({
     table: "events", title: "Events", sub: "Events with a past date are hidden from the website automatically. Leave the date empty for ongoing things (e.g. “Live music every Friday”).",
-    addLabel: "+ Add event", sortable: false, order: [["event_date", true], ["id", true]], newDefaults: { active: true },
+    addLabel: "+ Add event", sortable: false, order: [["event_date", true], ["id", true]], newDefaults: { active: true, show_calendar: true },
     fields: [
       { k: "title", label: "Event name", required: true, placeholder: "e.g. Wine tasting night" },
       { k: "event_date", label: "Date (optional)", type: "date", half: true },
       { k: "event_time", label: "Time / when", half: true, placeholder: "e.g. 7 PM, or Every Friday" },
       { k: "description", label: "Description", type: "textarea", rows: 3 },
       { k: "image_url", label: "Photo", type: "image" },
+      { k: "show_calendar", label: "Show the “Add to calendar” button on this event (Hinoki website)", type: "checkbox", def: true },
       { k: "active", label: "Show on website", type: "checkbox", def: true },
     ],
     rowHTML: (r) => `<img class="thumb" src="${esc(r.image_url)}" alt="" onerror="this.style.visibility='hidden'"><div class="row-main"><div class="row-title">${esc(r.title)} ${r.active ? "" : '<span class="pill hidden">hidden</span>'} ${r.event_date && r.event_date < todayISO() ? '<span class="pill done">past</span>' : ""}</div><div class="row-sub">${[r.event_date ? fmtDate(r.event_date) : "Ongoing", r.event_time].filter(Boolean).map(esc).join(" · ")}</div></div>`,
